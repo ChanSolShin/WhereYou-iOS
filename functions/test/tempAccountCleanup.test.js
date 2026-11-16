@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const {
   EMAIL_SIGNUP_TTL_MS,
   SOCIAL_SIGNUP_TTL_MS,
+  DELETED_MARKER_TTL_MS,
+  DELETING_STATUS,
   cleanupTempAccounts,
   createDiscardTempAccountHandler,
 } = require('../tempAccountCleanup');
@@ -11,26 +13,52 @@ const NOW = Date.UTC(2026, 10, 3, 12, 0, 0);
 const minutesAgo = (minutes) => ({ toDate: () => new Date(NOW - minutes * 60 * 1000) });
 
 function fakeServices({ tempUsers = {}, users = [], authUsers = [] }) {
-  const tempRecords = new Map(Object.entries(tempUsers));
+  const tempRecords = new Map(Object.entries(tempUsers).map(([id, data]) => [id, { ...data }]));
   const userDocs = new Set(users);
   const authRecords = new Set(authUsers);
+  const hooks = { afterTempQuery: null };
+
+  const tempRef = (id) => ({
+    async get() {
+      return { exists: tempRecords.has(id), data: () => tempRecords.get(id) };
+    },
+    async set(data, options) {
+      const base = options?.merge ? tempRecords.get(id) || {} : {};
+      tempRecords.set(id, { ...base, ...data });
+    },
+    async delete() {
+      tempRecords.delete(id);
+    },
+  });
+  const userRef = (id) => ({
+    async get() {
+      return { exists: userDocs.has(id) };
+    },
+  });
+
   const db = {
     collection(name) {
       if (name === 'tempUsers') {
         return {
           async get() {
-            return {
-              docs: [...tempRecords.entries()].map(([id, data]) => ({
-                id,
-                data: () => data,
-                ref: { delete: async () => { tempRecords.delete(id); } },
-              })),
-            };
+            const docs = [...tempRecords.entries()].map(([id, data]) => ({
+              id,
+              data: () => data,
+              ref: tempRef(id),
+            }));
+            await hooks.afterTempQuery?.();
+            return { docs };
           },
-          doc: (id) => ({ delete: async () => { tempRecords.delete(id); } }),
+          doc: tempRef,
         };
       }
-      return { doc: (id) => ({ get: async () => ({ exists: userDocs.has(id) }) }) };
+      return { doc: userRef };
+    },
+    async runTransaction(updateFunction) {
+      return updateFunction({
+        get: (ref) => ref.get(),
+        set: (ref, data, options) => { ref.set(data, options); },
+      });
     },
   };
   const auth = {
@@ -44,7 +72,12 @@ function fakeServices({ tempUsers = {}, users = [], authUsers = [] }) {
     },
   };
   const logger = { log() {}, error() {} };
-  return { db, auth, logger, tempRecords, authRecords };
+  return { db, auth, logger, tempRecords, authRecords, userDocs, hooks };
+}
+
+function assertDeletedMarker(record) {
+  assert.equal(record?.status, DELETING_STATUS);
+  assert.ok(record?.authDeletedAt instanceof Date);
 }
 
 test('deletes abandoned email signups after 5 minutes and social signups after 30 minutes', async () => {
@@ -62,7 +95,10 @@ test('deletes abandoned email signups after 5 minutes and social signups after 3
 
   assert.deepEqual(deletedUids.sort(), ['emailOld', 'socialOld']);
   assert.deepEqual([...services.authRecords].sort(), ['emailNew', 'socialNew']);
-  assert.deepEqual([...services.tempRecords.keys()].sort(), ['emailNew', 'socialNew']);
+  assertDeletedMarker(services.tempRecords.get('emailOld'));
+  assertDeletedMarker(services.tempRecords.get('socialOld'));
+  assert.equal(services.tempRecords.get('emailNew').status, undefined);
+  assert.equal(services.tempRecords.get('socialNew').status, undefined);
   assert.equal(EMAIL_SIGNUP_TTL_MS < SOCIAL_SIGNUP_TTL_MS, true);
 });
 
@@ -80,7 +116,38 @@ test('keeps accounts that finished signup and only removes the leftover temp doc
   assert.equal(services.tempRecords.has('done'), false);
 });
 
-test('removes the temp document when the app already deleted the account', async () => {
+test('keeps an account whose signup finished after the temp document query', async () => {
+  const services = fakeServices({
+    tempUsers: { racing: { createdAt: minutesAgo(31), provider: 'apple.com' } },
+    authUsers: ['racing'],
+  });
+  services.hooks.afterTempQuery = () => { services.userDocs.add('racing'); };
+
+  const { deletedUids } = await cleanupTempAccounts({ ...services, now: NOW });
+
+  assert.deepEqual(deletedUids, []);
+  assert.equal(services.authRecords.has('racing'), true);
+  assert.equal(services.tempRecords.has('racing'), false);
+});
+
+test('records the deleting status before deleting the auth account', async () => {
+  const services = fakeServices({
+    tempUsers: { temp: { createdAt: minutesAgo(10) } },
+    authUsers: ['temp'],
+  });
+  const statusesAtDelete = [];
+  const deleteUser = services.auth.deleteUser;
+  services.auth.deleteUser = async (uid) => {
+    statusesAtDelete.push(services.tempRecords.get(uid)?.status);
+    return deleteUser(uid);
+  };
+
+  await cleanupTempAccounts({ ...services, now: NOW });
+
+  assert.deepEqual(statusesAtDelete, [DELETING_STATUS]);
+});
+
+test('records a deleted marker when the app already deleted the account', async () => {
   const services = fakeServices({
     tempUsers: { canceled: { createdAt: minutesAgo(40), provider: 'apple.com' } },
   });
@@ -88,10 +155,10 @@ test('removes the temp document when the app already deleted the account', async
   const { deletedUids } = await cleanupTempAccounts({ ...services, now: NOW });
 
   assert.deepEqual(deletedUids, ['canceled']);
-  assert.equal(services.tempRecords.has('canceled'), false);
+  assertDeletedMarker(services.tempRecords.get('canceled'));
 });
 
-test('a failure on one account does not stop the rest', async () => {
+test('retries a claimed account whose deletion failed without stopping the rest', async () => {
   const services = fakeServices({
     tempUsers: {
       broken: { createdAt: minutesAgo(10) },
@@ -105,39 +172,63 @@ test('a failure on one account does not stop the rest', async () => {
     return deleteUser(uid);
   };
 
-  const { deletedUids } = await cleanupTempAccounts({ ...services, now: NOW });
+  const first = await cleanupTempAccounts({ ...services, now: NOW });
 
-  assert.deepEqual(deletedUids, ['ok']);
-  assert.equal(services.tempRecords.has('broken'), true);
+  assert.deepEqual(first.deletedUids, ['ok']);
+  assert.equal(services.tempRecords.get('broken').status, DELETING_STATUS);
+  assert.equal(services.tempRecords.get('broken').authDeletedAt, undefined);
+
+  // 삭제 확정 상태라 가입이 완료되지 않은 채 다음 실행에서 다시 삭제
+  services.auth.deleteUser = deleteUser;
+  const second = await cleanupTempAccounts({ ...services, now: NOW + 5 * 60 * 1000 });
+
+  assert.deepEqual(second.deletedUids, ['broken']);
+  assert.equal(services.authRecords.has('broken'), false);
+  assertDeletedMarker(services.tempRecords.get('broken'));
 });
 
-test('discard deletes the caller temp account immediately', async () => {
+test('keeps the deleted marker until earlier ID tokens have expired', async () => {
+  const services = fakeServices({
+    tempUsers: { temp: { createdAt: minutesAgo(10) } },
+    authUsers: ['temp'],
+  });
+
+  await cleanupTempAccounts({ ...services, now: NOW });
+  await cleanupTempAccounts({ ...services, now: NOW + DELETED_MARKER_TTL_MS - 1 });
+  assertDeletedMarker(services.tempRecords.get('temp'));
+
+  await cleanupTempAccounts({ ...services, now: NOW + DELETED_MARKER_TTL_MS });
+  assert.equal(services.tempRecords.has('temp'), false);
+});
+
+test('discard deletes the caller temp account immediately and keeps a deleted marker', async () => {
   const services = fakeServices({
     tempUsers: { temp: { createdAt: minutesAgo(1), provider: 'google.com' } },
     authUsers: ['temp'],
   });
-  const handler = createDiscardTempAccountHandler(services);
+  const handler = createDiscardTempAccountHandler({ ...services, now: () => NOW });
 
   const result = await handler({ auth: { uid: 'temp' } });
 
   assert.deepEqual(result, { deleted: true });
   assert.equal(services.authRecords.has('temp'), false);
-  assert.equal(services.tempRecords.has('temp'), false);
+  assertDeletedMarker(services.tempRecords.get('temp'));
 });
 
 test('discard never deletes an account that finished signup', async () => {
   const services = fakeServices({ users: ['member'], authUsers: ['member'] });
-  const handler = createDiscardTempAccountHandler(services);
+  const handler = createDiscardTempAccountHandler({ ...services, now: () => NOW });
 
   await assert.rejects(handler({ auth: { uid: 'member' } }), { code: 'failed-precondition' });
   assert.equal(services.authRecords.has('member'), true);
+  assert.equal(services.tempRecords.has('member'), false);
 });
 
 test('discard requires sign-in and tolerates an already deleted account', async () => {
   const services = fakeServices({ tempUsers: { gone: { createdAt: minutesAgo(1) } } });
-  const handler = createDiscardTempAccountHandler(services);
+  const handler = createDiscardTempAccountHandler({ ...services, now: () => NOW });
 
   await assert.rejects(handler({}), { code: 'unauthenticated' });
   assert.deepEqual(await handler({ auth: { uid: 'gone' } }), { deleted: true });
-  assert.equal(services.tempRecords.has('gone'), false);
+  assertDeletedMarker(services.tempRecords.get('gone'));
 });
