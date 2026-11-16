@@ -192,7 +192,16 @@ class FriendListViewModel: ObservableObject {
                 return
             }
             let recipientID = document.documentID
-            
+
+            // 프로필 이메일이 Auth 이메일과 다른 계정(소셜 가입 등)도 본인 검색 차단
+            if recipientID == userID {
+                DispatchQueue.main.async {
+                    self.alertMessage = "자신에게 친구 요청을 보낼 수 없습니다."
+                    self.showAlert = true
+                }
+                return
+            }
+
             self.db.collection("friendRequests")
                 .whereField("fromUserID", isEqualTo: userID)
                 .whereField("toUserID", isEqualTo: recipientID)
@@ -264,6 +273,15 @@ class FriendListViewModel: ObservableObject {
             }
 
             let recipientID = document.documentID
+
+            // 저장된 번호 형식이 입력값과 달라도 본인 검색 차단
+            if recipientID == userID {
+                DispatchQueue.main.async {
+                    self.alertMessage = "자신에게 친구 요청을 보낼 수 없습니다."
+                    self.showAlert = true
+                }
+                return
+            }
 
             self.db.collection("friendRequests")
                 .whereField("fromUserID", isEqualTo: userID)
