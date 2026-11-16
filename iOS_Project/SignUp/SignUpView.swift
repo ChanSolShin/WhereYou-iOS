@@ -55,6 +55,7 @@ enum SignUpActiveAlert: Identifiable {
     case phoneNumberDuplicate     // 중복 전화번호
     case emptyVerificationCode    // 인증번호 미입력
     case verificationTimeout      // 인증시간 만료
+    case sessionExpired           // 가입 시간 만료 (임시 계정 정리됨)
 
     var id: Int { hashValue }
 }
@@ -197,6 +198,15 @@ struct SignUpView: View {
                     title: Text("회원가입 실패"),
                     message: Text("잠시 후 다시 시도해주세요."),
                     dismissButton: .default(Text("확인"))
+                )
+            case .sessionExpired:
+                return Alert(
+                    title: Text("가입 시간 만료"),
+                    message: Text("가입 시간이 만료되었습니다.\n처음부터 다시 진행해주세요."),
+                    dismissButton: .default(Text("확인"), action: {
+                        // 로그인 화면으로 이동
+                        presentationMode.wrappedValue.dismiss()
+                    })
                 )
             }
         }

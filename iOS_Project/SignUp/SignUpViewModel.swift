@@ -144,41 +144,27 @@ class SignUpViewModel: ObservableObject {
             userData.merge(UserAuthInfo.fields(for: user)) { _, new in new }
         }
 
-        db.collection("users").document(uid).setData(userData) { [weak self] error in
-            if let error = error {
-                print("Firestore 저장 오류: \(error.localizedDescription)")
-                self?.signUpErrorMessage = "Firestore 저장 오류: \(error.localizedDescription)"
-                self?.signUpSuccess = false
-            } else {
-                print("Firestore 저장 성공")
-                self?.signUpSuccess = true
-                
-                self?.db.collection("tempUsers").document(uid).delete { error in
-                    if let error = error {
-                        print("tempUsers 문서 삭제 실패: \(error.localizedDescription)")
-                    } else {
-                        print("tempUsers 문서 삭제 완료")
-                    }
-                }
+        // users 생성과 임시 계정 기록 삭제를 함께 처리 (서버가 삭제를 확정한 계정이면 중단)
+        TempAccountService.completeSignUp(uid: uid, userData: userData) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success:
+                self.signUpSuccess = true
+            case .failure(.expired):
+                // 임시 계정이 정리됨 → 로그아웃 후 처음부터 다시 가입
+                try? Auth.auth().signOut()
+                self.signUpSuccess = false
+                self.showAlertType = .sessionExpired
+            case .failure(.failed):
+                self.signUpSuccess = false
+                self.showAlertType = .signUpFailure
             }
         }
     }
-    
+
     // MARK: - 임시 계정 정보를 Firestore에 저장 (임시 계정 생성 시간 기록)
     private func saveTempUserToFirestore(uid: String) {
-        let data: [String: Any] = [
-            "uid": uid,
-            "createdAt": Timestamp(date: Date()),
-            "linked": false  // 아직 이메일 링크가 완료되지 않음을 표시
-        ]
-        
-        db.collection("tempUsers").document(uid).setData(data) { error in
-            if let error = error {
-                print("Firestore에 임시 계정 저장 실패: \(error.localizedDescription)")
-            } else {
-                print("Firestore에 임시 계정 저장 성공")
-            }
-        }
+        TempAccountService.register(uid: uid)
     }
     
     // MARK: - 전화번호 인증 요청

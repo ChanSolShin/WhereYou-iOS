@@ -350,22 +350,18 @@ final class SocialSignUpViewModel: ObservableObject {
 
         isLoading = true
         let uid = user.uid
-        db.collection("users").document(uid).setData(userData) { [weak self] error in
+        // users 생성과 임시 계정 기록 삭제를 함께 처리 (서버가 삭제를 확정한 계정이면 중단)
+        TempAccountService.completeSignUp(uid: uid, userData: userData) { [weak self] result in
             guard let self = self else { return }
             self.isLoading = false
-            if let error = error {
-                print("[SocialSignUp] User document save failed (code: \((error as NSError).code))")
-                // 임시 계정이 정리된 경우 권한 오류로 실패
-                if (error as NSError).code == FirestoreErrorCode.permissionDenied.rawValue
-                    || (error as NSError).code == FirestoreErrorCode.unauthenticated.rawValue {
-                    self.alert = .sessionExpired
-                } else {
-                    self.alert = .failure("회원가입에 실패했습니다. 잠시 후 다시 시도해주세요.")
-                }
-                return
+            switch result {
+            case .success:
+                self.result = .completed
+            case .failure(.expired):
+                self.alert = .sessionExpired
+            case .failure(.failed):
+                self.alert = .failure("회원가입에 실패했습니다. 잠시 후 다시 시도해주세요.")
             }
-            self.db.collection("tempUsers").document(uid).delete()
-            self.result = .completed
         }
     }
 

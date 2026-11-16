@@ -115,7 +115,8 @@ class LoginViewModel: ObservableObject {
                 // 소셜 로그인 창 입력 시간이 있어 인증 완료 후부터 시간 제한 적용
                 let attemptID = self.beginLoginAttempt()
                 if result.isNewUser {
-                    self.registerTempSocialUser(uid: result.user.uid, provider: provider)
+                    // 회원정보 입력 전 이탈한 소셜 계정 정리용 (Functions에서 30분 후 삭제)
+                    TempAccountService.register(uid: result.user.uid, provider: provider.providerID)
                 }
                 print("[Login] Social authentication succeeded; loading user document")
                 self.establishSession(uid: result.user.uid, attemptID: attemptID, allowsProfileSetup: true)
@@ -124,20 +125,6 @@ class LoginViewModel: ObservableObject {
             } catch {
                 print("[Login] Social authentication failed (code: \((error as NSError).code))")
                 self?.failLogin(Self.messageForSocialAuthError(error))
-            }
-        }
-    }
-
-    // 회원정보 입력 전 이탈한 소셜 계정 정리용 (Functions에서 일정 시간 후 삭제)
-    private func registerTempSocialUser(uid: String, provider: SocialAuthProvider) {
-        db.collection("tempUsers").document(uid).setData([
-            "uid": uid,
-            "createdAt": Timestamp(date: Date()),
-            "linked": false,
-            "provider": provider.providerID
-        ]) { error in
-            if let error = error {
-                print("[Login] Temp social user save failed (code: \((error as NSError).code))")
             }
         }
     }
