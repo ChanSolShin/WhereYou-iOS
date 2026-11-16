@@ -54,16 +54,27 @@ final class AppleAuthService: NSObject, SocialAuthService {
     }
 
     // 탈퇴 시 Apple 토큰 해지 (App Store 심사 요구사항, 인증 코드는 발급 후 5분 유효)
-    // 실패해도 탈퇴는 계속 진행
-    static func revokeToken(authorizationCode: String?) async {
+    // 실패하면 오류를 전달해 탈퇴 중단 (해지 없이 계정만 삭제되면 Apple 연결을 복구할 수 없음)
+    // 네트워크 오류는 1회 재시도 (요청이 Apple까지 가지 못해 인증 코드가 아직 유효)
+    static func revokeToken(authorizationCode: String?) async throws {
         guard let authorizationCode else {
-            print("[Auth] Apple revoke skipped (no authorization code)")
-            return
+            print("[Auth] Apple revoke failed (no authorization code)")
+            throw SocialAuthError.missingToken
         }
         do {
             try await Auth.auth().revokeToken(withAuthorizationCode: authorizationCode)
+        } catch let error as NSError where error.domain == AuthErrorDomain
+                    && error.code == AuthErrorCode.networkError.rawValue {
+            print("[Auth] Apple revoke network error, retrying")
+            do {
+                try await Auth.auth().revokeToken(withAuthorizationCode: authorizationCode)
+            } catch {
+                print("[Auth] Apple revoke failed after retry (code: \((error as NSError).code))")
+                throw error
+            }
         } catch {
             print("[Auth] Apple revoke failed (code: \((error as NSError).code))")
+            throw error
         }
     }
 

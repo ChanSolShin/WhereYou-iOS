@@ -189,7 +189,8 @@ class ProfileViewModel: ObservableObject {
         }
     }
 
-    // 소셜 재인증 후 계정 삭제 (Apple은 토큰 해지 후 진행, 해지 실패해도 계속)
+    // 소셜 재인증 후 계정 삭제
+    // Apple은 토큰 해지 성공 시에만 진행 (해지 실패 시 데이터 삭제 전에 중단, 다시 시도하면 새 인증 코드로 해지)
     @MainActor
     func reauthenticateWithSocialAndDelete(_ provider: SocialAuthProvider) {
         guard let user = Auth.auth().currentUser else {
@@ -202,7 +203,13 @@ class ProfileViewModel: ObservableObject {
             do {
                 let social = try await SocialAuthManager.reauthenticate(user, with: provider)
                 if provider == .apple {
-                    await AppleAuthService.revokeToken(authorizationCode: social.authorizationCode)
+                    do {
+                        try await AppleAuthService.revokeToken(authorizationCode: social.authorizationCode)
+                    } catch {
+                        isProcessing = false
+                        showDeleteFailure("Apple 연결 해제에 실패했습니다.\n잠시 후 다시 시도해주세요.")
+                        return
+                    }
                 }
                 performDeletionCleanup()
             } catch SocialAuthError.canceled {
