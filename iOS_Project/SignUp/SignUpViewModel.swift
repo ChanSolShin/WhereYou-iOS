@@ -71,16 +71,14 @@ class SignUpViewModel: ObservableObject {
         return emailTest.evaluate(with: username)
     }
     
+    // 로그인 이메일 기준 중복 확인 (다른 사용자가 친구 검색용으로 입력한 이메일은 가입을 막지 않음)
     func checkEmailAvailability(completion: @escaping (Bool) -> Void) {
-        db.collection("users").whereField("email", isEqualTo: username).getDocuments { (querySnapshot, error) in
-            if let error = error {
+        UserAuthInfo.isLoginEmailInUse(username) { result in
+            switch result {
+            case .success(let inUse):
+                completion(!inUse)
+            case .failure(let error):
                 print("Error checking email availability: \(error.localizedDescription)")
-                completion(false)
-                return
-            }
-            if let snapshot = querySnapshot, snapshot.isEmpty {
-                completion(true)
-            } else {
                 completion(false)
             }
         }

@@ -45,6 +45,33 @@ enum UserAuthInfo {
         return "이미 가입된 계정이 있어요.\n기존 계정으로 로그인해 주세요."
     }
 
+    // 비밀번호 로그인 이메일로 사용 중인지 (이메일 가입 중복 확인)
+    // users.email은 소셜 가입·마이페이지에서 인증 없이 입력할 수 있어 로그인 이메일 기준으로 확인
+    // - loginEmail이 같은 계정
+    // - providers가 없는 기존 계정(backfill 전, 모두 이메일 가입)은 email이 로그인 이메일
+    // 최종 중복 판단은 이메일 연결 시 Firebase Auth(emailAlreadyInUse)
+    static func isLoginEmailInUse(_ email: String, completion: @escaping (Result<Bool, Error>) -> Void) {
+        let users = Firestore.firestore().collection("users")
+        users.whereField("loginEmail", isEqualTo: email).limit(to: 1).getDocuments { snapshot, error in
+            if let error = error {
+                completion(.failure(error))
+                return
+            }
+            if snapshot?.isEmpty == false {
+                completion(.success(true))
+                return
+            }
+            users.whereField("email", isEqualTo: email).getDocuments { snapshot, error in
+                if let error = error {
+                    completion(.failure(error))
+                    return
+                }
+                let isLegacyLoginEmail = snapshot?.documents.contains { $0.data()["providers"] == nil } ?? false
+                completion(.success(isLegacyLoginEmail))
+            }
+        }
+    }
+
     // ab***@naver.com (아이디 앞 2글자만 표시)
     static func maskedEmail(_ email: String) -> String {
         let parts = email.split(separator: "@", maxSplits: 1)
