@@ -17,7 +17,6 @@ class SignUpViewModel: ObservableObject {
     @Published var agreedToTerms: Bool = false
     @Published var realName: String = ""
     @Published var birthday: String = ""
-    @Published var birthdayDate: Date? = nil
     @Published var phoneNumber: String = ""
     @Published var verificationCode: String = ""
     @Published var signUpErrorMessage: String?
@@ -72,16 +71,14 @@ class SignUpViewModel: ObservableObject {
         return emailTest.evaluate(with: username)
     }
     
+    // 로그인 이메일 기준 중복 확인 (다른 사용자가 친구 검색용으로 입력한 이메일은 가입을 막지 않음)
     func checkEmailAvailability(completion: @escaping (Bool) -> Void) {
-        db.collection("users").whereField("email", isEqualTo: username).getDocuments { (querySnapshot, error) in
-            if let error = error {
+        UserAuthInfo.isLoginEmailInUse(username) { result in
+            switch result {
+            case .success(let inUse):
+                completion(!inUse)
+            case .failure(let error):
                 print("Error checking email availability: \(error.localizedDescription)")
-                completion(false)
-                return
-            }
-            if let snapshot = querySnapshot, snapshot.isEmpty {
-                completion(true)
-            } else {
                 completion(false)
             }
         }
@@ -140,42 +137,32 @@ class SignUpViewModel: ObservableObject {
         if !birthday.isEmpty {
             userData["birthday"] = birthday
         }
-        
-        db.collection("users").document(uid).setData(userData) { [weak self] error in
-            if let error = error {
-                print("Firestore 저장 오류: \(error.localizedDescription)")
-                self?.signUpErrorMessage = "Firestore 저장 오류: \(error.localizedDescription)"
-                self?.signUpSuccess = false
-            } else {
-                print("Firestore 저장 성공")
-                self?.signUpSuccess = true
-                
-                self?.db.collection("tempUsers").document(uid).delete { error in
-                    if let error = error {
-                        print("tempUsers 문서 삭제 실패: \(error.localizedDescription)")
-                    } else {
-                        print("tempUsers 문서 삭제 완료")
-                    }
-                }
+        // 로그인 수단 (phone, password), loginEmail
+        if let user = Auth.auth().currentUser {
+            userData.merge(UserAuthInfo.fields(for: user)) { _, new in new }
+        }
+
+        // users 생성과 임시 계정 기록 삭제를 함께 처리 (서버가 삭제를 확정한 계정이면 중단)
+        TempAccountService.completeSignUp(uid: uid, userData: userData) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success:
+                self.signUpSuccess = true
+            case .failure(.expired):
+                // 임시 계정이 정리됨 → 로그아웃 후 처음부터 다시 가입
+                try? Auth.auth().signOut()
+                self.signUpSuccess = false
+                self.showAlertType = .sessionExpired
+            case .failure(.failed):
+                self.signUpSuccess = false
+                self.showAlertType = .signUpFailure
             }
         }
     }
-    
+
     // MARK: - 임시 계정 정보를 Firestore에 저장 (임시 계정 생성 시간 기록)
     private func saveTempUserToFirestore(uid: String) {
-        let data: [String: Any] = [
-            "uid": uid,
-            "createdAt": Timestamp(date: Date()),
-            "linked": false  // 아직 이메일 링크가 완료되지 않음을 표시
-        ]
-        
-        db.collection("tempUsers").document(uid).setData(data) { error in
-            if let error = error {
-                print("Firestore에 임시 계정 저장 실패: \(error.localizedDescription)")
-            } else {
-                print("Firestore에 임시 계정 저장 성공")
-            }
-        }
+        TempAccountService.register(uid: uid)
     }
     
     // MARK: - 전화번호 인증 요청
@@ -308,18 +295,6 @@ class SignUpViewModel: ObservableObject {
     
     // MARK: - Helper: 전화번호 형식 변환 (선택된 국가코드 기준)
     private func formatPhoneNumber(_ number: String) -> String {
-        // +82: 010으로 시작할 경우 10으로 시작하도록 변환
-        if selectedCountryCode == "+82" {
-            var digits = number
-            if digits.hasPrefix("0") {
-                digits = String(digits.dropFirst())
-            }
-            return selectedCountryCode + digits
-        } else {
-            if number.hasPrefix("+") {
-                return number
-            }
-            return selectedCountryCode + number
-        }
+        PhoneNumberStep.formatted(number, countryCode: selectedCountryCode)
     }
 }
