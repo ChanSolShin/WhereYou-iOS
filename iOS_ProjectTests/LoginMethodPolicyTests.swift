@@ -53,6 +53,25 @@ final class LoginMethodPolicyTests: XCTestCase {
         XCTAssertFalse(LoginMethodPolicy.isLinked(.google, providerIDs: ids))
     }
 
+    // MARK: - 해제 불가 안내
+
+    func testEmailOnlyAccountShowsNoUnlinkNotice() {
+        // 소셜을 연결하지 않은 이메일 계정은 해제할 대상이 없음
+        XCTAssertFalse(LoginMethodPolicy.showsUnlinkUnavailableNotice(providerIDs: ["phone", "password"]))
+    }
+
+    func testSingleSocialAccountShowsUnlinkNotice() {
+        XCTAssertTrue(LoginMethodPolicy.showsUnlinkUnavailableNotice(providerIDs: ["phone", "apple.com"]))
+    }
+
+    func testEmailAccountWithSocialShowsNoUnlinkNotice() {
+        XCTAssertFalse(LoginMethodPolicy.showsUnlinkUnavailableNotice(providerIDs: ["phone", "password", "google.com"]))
+    }
+
+    func testTwoSocialAccountShowsNoUnlinkNotice() {
+        XCTAssertFalse(LoginMethodPolicy.showsUnlinkUnavailableNotice(providerIDs: ["phone", "apple.com", "google.com"]))
+    }
+
     // MARK: - 기존 계정 연결 안내
 
     func testLinkHintPointsToLoginMethodsScreenWithProviderName() {

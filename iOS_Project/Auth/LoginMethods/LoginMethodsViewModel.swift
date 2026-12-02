@@ -53,9 +53,9 @@ final class LoginMethodsViewModel: ObservableObject {
         LoginMethodPolicy.canUnlink(provider, providerIDs: providerIDs)
     }
 
-    // 로그인 수단이 하나뿐인 소셜 계정 (해제 불가 안내)
-    var hasSingleLoginMethod: Bool {
-        LoginMethodPolicy.loginProviderIDs(in: providerIDs).count == 1
+    // 연결된 소셜을 해제할 수 없는 계정 (해제 불가 안내)
+    var showsUnlinkUnavailableNotice: Bool {
+        LoginMethodPolicy.showsUnlinkUnavailableNotice(providerIDs: providerIDs)
     }
 
     private static let expiredSessionMessage = "로그인 정보가 만료되었어요. 다시 로그인한 뒤 시도해 주세요."

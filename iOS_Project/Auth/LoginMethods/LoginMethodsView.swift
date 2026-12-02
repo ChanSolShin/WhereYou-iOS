@@ -35,7 +35,7 @@ struct LoginMethodsView: View {
                 .padding(.horizontal)
                 .glassSurface(radius: 16)
 
-                if viewModel.hasSingleLoginMethod {
+                if viewModel.showsUnlinkUnavailableNotice {
                     Text("로그인 수단이 하나뿐이면 해제할 수 없어요. 다른 수단을 먼저 연결해 주세요.")
                         .font(.footnote)
                         .foregroundColor(.gray)
