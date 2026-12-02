@@ -14,7 +14,7 @@ import FirebaseFirestore
 enum UserAuthInfo {
     // Firebase Auth가 관리하는 로그인 수단
     // 그 외 값(카카오/네이버 등 서버 관리 값)은 동기화 시 유지
-    private static let firebaseProviderIDs: Set<String> = ["password", "phone", "google.com", "apple.com"]
+    static let firebaseProviderIDs: Set<String> = ["password", "phone", "google.com", "apple.com"]
 
     // 현재 Auth 기준 providers, loginEmail 값
     static func fields(for user: FirebaseAuth.User, existing data: [String: Any]? = nil) -> [String: Any] {
