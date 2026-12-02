@@ -53,6 +53,59 @@ final class LoginMethodPolicyTests: XCTestCase {
         XCTAssertFalse(LoginMethodPolicy.isLinked(.google, providerIDs: ids))
     }
 
+    // MARK: - 본인 확인 수단
+
+    func testReauthMethodsListPasswordThenLinkedSocials() {
+        let methods = LoginMethodPolicy.reauthMethods(providerIDs: ["phone", "google.com", "password", "apple.com"])
+        XCTAssertEqual(methods, [.password, .social(.apple), .social(.google)])
+    }
+
+    func testEmailOnlyAccountReauthWithPassword() {
+        XCTAssertEqual(LoginMethodPolicy.reauthMethods(providerIDs: ["phone", "password"]), [.password])
+    }
+
+    func testUnlinkReauthPutsTargetFirstAndAllowsOtherMethods() {
+        let methods = LoginMethodPolicy.unlinkReauthMethods(for: .google, providerIDs: ["phone", "password", "apple.com", "google.com"])
+        XCTAssertEqual(methods, [.social(.google), .password, .social(.apple)])
+    }
+
+    func testUnlinkReauthIsEmptyForUnlinkedProvider() {
+        XCTAssertTrue(LoginMethodPolicy.unlinkReauthMethods(for: .apple, providerIDs: ["phone", "password"]).isEmpty)
+    }
+
+    func testProviderAccessIsReleasedOnlyWhenVerifiedWithSameProvider() {
+        XCTAssertTrue(LoginMethodPolicy.releasesProviderAccess(unlinking: .apple, verifiedWith: .social(.apple)))
+        XCTAssertFalse(LoginMethodPolicy.releasesProviderAccess(unlinking: .apple, verifiedWith: .password))
+        XCTAssertFalse(LoginMethodPolicy.releasesProviderAccess(unlinking: .apple, verifiedWith: .social(.google)))
+    }
+
+    // MARK: - 본인 확인 실패 안내
+
+    func testCanceledReauthShowsNoMessage() {
+        XCTAssertNil(LoginMethodPolicy.reauthFailureMessage(for: SocialAuthError.canceled, method: .social(.apple)))
+    }
+
+    func testReauthWithAnotherSocialAccountExplainsMismatch() throws {
+        let message = try XCTUnwrap(LoginMethodPolicy.reauthFailureMessage(
+            for: authError(.userMismatch), method: .social(.google)
+        ))
+        XCTAssertTrue(message.contains("현재 계정에 연결된 Google 계정이 아니에요"))
+    }
+
+    func testWrongPasswordIsExplained() throws {
+        for code in [AuthErrorCode.wrongPassword, .invalidCredential] {
+            let message = try XCTUnwrap(LoginMethodPolicy.reauthFailureMessage(for: authError(code), method: .password))
+            XCTAssertTrue(message.contains("비밀번호가 일치하지 않아요"), "code: \(code.rawValue)")
+        }
+    }
+
+    func testUnknownReauthErrorShowsGenericMessage() throws {
+        let message = try XCTUnwrap(LoginMethodPolicy.reauthFailureMessage(
+            for: NSError(domain: "SomeDomain", code: 1), method: .password
+        ))
+        XCTAssertTrue(message.contains("본인 확인에 실패"))
+    }
+
     // MARK: - 해제 불가 안내
 
     func testEmailOnlyAccountShowsNoUnlinkNotice() {
@@ -148,13 +201,6 @@ final class LoginMethodPolicyTests: XCTestCase {
 
     func testCanceledUnlinkShowsNoMessage() {
         XCTAssertNil(LoginMethodPolicy.unlinkFailureMessage(for: SocialAuthError.canceled, provider: .apple))
-    }
-
-    func testReauthWithAnotherSocialAccountExplainsMismatch() throws {
-        let message = try XCTUnwrap(LoginMethodPolicy.unlinkFailureMessage(
-            for: authError(.userMismatch), provider: .google
-        ))
-        XCTAssertTrue(message.contains("현재 연결된 Google 계정과 다른 계정"))
     }
 
     func testAlreadyUnlinkedProviderIsExplained() throws {

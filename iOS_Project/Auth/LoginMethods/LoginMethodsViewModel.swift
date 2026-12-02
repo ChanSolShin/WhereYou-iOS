@@ -14,6 +14,7 @@ enum LoginMethodsAlert: Identifiable {
     case unlinked(SocialAuthProvider)
     case linkFailure(String)
     case unlinkFailure(String)
+    case reauthFailure(String)
 
     var id: String {
         switch self {
@@ -22,8 +23,14 @@ enum LoginMethodsAlert: Identifiable {
         case .unlinked(let provider): return "unlinked-\(provider.providerID)"
         case .linkFailure: return "linkFailure"
         case .unlinkFailure: return "unlinkFailure"
+        case .reauthFailure: return "reauthFailure"
         }
     }
+}
+
+// 본인 확인 후 진행할 작업 (비밀번호 입력창에서 확인 후 이어서 진행)
+enum LoginMethodAction: Equatable {
+    case unlink(SocialAuthProvider)
 }
 
 // 로그인 수단 관리 (현재 계정에 Apple/Google 연결·해제)
@@ -34,6 +41,8 @@ final class LoginMethodsViewModel: ObservableObject {
     @Published private(set) var loginEmail: String?
     @Published private(set) var isProcessing = false
     @Published var alert: LoginMethodsAlert?
+    // 비밀번호로 본인 확인할 작업 (값이 있으면 비밀번호 입력창 표시)
+    @Published var passwordPrompt: LoginMethodAction?
 
     init() {
         refresh()
@@ -94,10 +103,53 @@ final class LoginMethodsViewModel: ObservableObject {
         alert = .confirmUnlink(provider)
     }
 
-    // 해제할 소셜 계정으로 재인증 → 해제 → Apple 토큰 해지 / Google 접근 권한 해제
+    // 해제 전 본인 확인 수단 (해제할 수단 → 비밀번호 → 다른 소셜)
+    func unlinkReauthMethods(for provider: SocialAuthProvider) -> [ReauthMethod] {
+        LoginMethodPolicy.unlinkReauthMethods(for: provider, providerIDs: providerIDs)
+    }
+
+    // 확인 알림에서 고른 수단으로 본인 확인 시작 (비밀번호는 입력창을 거쳐 verifyWithPassword로 진행)
+    func verify(_ action: LoginMethodAction, with method: ReauthMethod) {
+        switch method {
+        case .password:
+            passwordPrompt = action
+        case .social(let provider):
+            perform(action, reauth: .social(provider))
+        }
+    }
+
+    func verifyWithPassword(_ action: LoginMethodAction, password: String) {
+        guard !password.isEmpty else {
+            alert = .reauthFailure("비밀번호를 입력해 주세요.")
+            return
+        }
+        perform(action, reauth: .password(password))
+    }
+
+    private enum Reauth {
+        case password(String)
+        case social(SocialAuthProvider)
+
+        var method: ReauthMethod {
+            switch self {
+            case .password: return .password
+            case .social(let provider): return .social(provider)
+            }
+        }
+    }
+
+    private func perform(_ action: LoginMethodAction, reauth: Reauth) {
+        switch action {
+        case .unlink(let provider):
+            unlink(provider, reauth: reauth)
+        }
+    }
+
+    // 본인 확인 (비밀번호 또는 연결된 소셜) → 해제
+    // 해제할 수단으로 확인한 경우에만 Apple 토큰 해지 / Google 접근 권한 해제
     // 해지·권한 해제는 Firebase 연결이 끊긴 뒤라 실패해도 해제 결과는 유지 (로그만 남김)
-    // 해지 실패 시 Apple ID 설정의 "Apple로 로그인" 목록에 앱이 남음 (사용자가 직접 삭제 가능)
-    func unlink(_ provider: SocialAuthProvider) {
+    // 해지하지 못하면 Apple ID 설정의 "Apple로 로그인" 목록에 앱이 남음 (사용자가 직접 삭제 가능)
+    private func unlink(_ provider: SocialAuthProvider, reauth: Reauth) {
         guard !isProcessing, canUnlink(provider) else { return }
         guard let user = Auth.auth().currentUser else {
             alert = .unlinkFailure(Self.expiredSessionMessage)
@@ -107,12 +159,23 @@ final class LoginMethodsViewModel: ObservableObject {
         isProcessing = true
         Task {
             defer { isProcessing = false }
+            let social: SocialAuthResult?
             do {
-                let social = try await SocialAuthManager.reauthenticate(user, with: provider)
+                social = try await reauthenticate(user, with: reauth)
+            } catch {
+                handleReauthFailure(error, method: reauth.method)
+                return
+            }
+            do {
                 let updatedUser = try await SocialAuthManager.unlink(user, from: provider)
                 UserAuthInfo.sync(user: updatedUser)
                 refresh()
-                await releaseProviderAccess(provider, social: social)
+                if let social, LoginMethodPolicy.releasesProviderAccess(unlinking: provider, verifiedWith: reauth.method) {
+                    await releaseProviderAccess(provider, social: social)
+                } else if provider == .google {
+                    // 다른 수단으로 확인한 경우 앱에 남은 Google 로그인 정보만 정리
+                    GoogleAuthService.signOut()
+                }
                 alert = .unlinked(provider)
             } catch {
                 print("[LoginMethods] Unlink failed (provider: \(provider.providerID), code: \((error as NSError).code))")
@@ -121,6 +184,31 @@ final class LoginMethodsViewModel: ObservableObject {
                     alert = .unlinkFailure(message)
                 }
             }
+        }
+    }
+
+    // MARK: - 본인 확인
+
+    // 소셜로 확인하면 해지에 쓰는 인증 결과 반환, 비밀번호면 nil
+    private func reauthenticate(_ user: FirebaseAuth.User, with reauth: Reauth) async throws -> SocialAuthResult? {
+        switch reauth {
+        case .password(let password):
+            // 소셜이 함께 연결된 계정은 user.email이 소셜 이메일일 수 있어 비밀번호 로그인 이메일 사용
+            guard let email = loginEmail else {
+                throw NSError(domain: AuthErrorDomain, code: AuthErrorCode.userNotFound.rawValue)
+            }
+            let credential = EmailAuthProvider.credential(withEmail: email, password: password)
+            _ = try await user.reauthenticate(with: credential)
+            return nil
+        case .social(let provider):
+            return try await SocialAuthManager.reauthenticate(user, with: provider)
+        }
+    }
+
+    private func handleReauthFailure(_ error: Error, method: ReauthMethod) {
+        print("[LoginMethods] Reauth failed (code: \((error as NSError).code))")
+        if let message = LoginMethodPolicy.reauthFailureMessage(for: error, method: method) {
+            alert = .reauthFailure(message)
         }
     }
 

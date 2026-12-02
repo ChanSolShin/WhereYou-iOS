@@ -56,6 +56,19 @@ struct LoginMethodsView: View {
                     .accessibilityLabel("처리 중")
             }
         }
+        .overlay {
+            if let action = viewModel.passwordPrompt {
+                PasswordAlertView(
+                    isPresented: Binding(
+                        get: { viewModel.passwordPrompt != nil },
+                        set: { if !$0 { viewModel.passwordPrompt = nil } }
+                    ),
+                    onConfirm: { password in
+                        viewModel.verifyWithPassword(action, password: password)
+                    }
+                )
+            }
+        }
         .onAppear {
             viewModel.refresh()
         }
@@ -77,16 +90,24 @@ struct LoginMethodsView: View {
     private func alertActions(for alert: LoginMethodsAlert) -> some View {
         switch alert {
         case .confirmUnlink(let provider):
+            reauthButtons(for: .unlink(provider), methods: viewModel.unlinkReauthMethods(for: provider))
             Button("취소", role: .cancel) {}
-            Button("해제", role: .destructive) {
+        case .linked, .unlinked, .linkFailure, .unlinkFailure, .reauthFailure:
+            Button("확인", role: .cancel) {}
+        }
+    }
+
+    // 본인 확인 수단 버튼 ("Google로 확인", "비밀번호로 확인" ...)
+    @ViewBuilder
+    private func reauthButtons(for action: LoginMethodAction, methods: [ReauthMethod]) -> some View {
+        ForEach(methods, id: \.self) { method in
+            Button("\(method.displayName)로 확인") {
                 // 확인 알림이 닫힌 뒤 로그인 창 표시 (닫히는 중인 알림 위에는 Google 로그인 화면을 띄울 수 없음)
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 400_000_000)
-                    viewModel.unlink(provider)
+                    viewModel.verify(action, with: method)
                 }
             }
-        case .linked, .unlinked, .linkFailure, .unlinkFailure:
-            Button("확인", role: .cancel) {}
         }
     }
 
@@ -158,6 +179,7 @@ private extension LoginMethodsAlert {
         case .unlinked(let provider): return "\(provider.displayName) 연결 해제 완료"
         case .linkFailure: return "연결 실패"
         case .unlinkFailure: return "연결 해제 실패"
+        case .reauthFailure: return "본인 확인 실패"
         }
     }
 
@@ -166,10 +188,10 @@ private extension LoginMethodsAlert {
         case .linked(let provider):
             return "이제 \(provider.displayName)로도 로그인할 수 있어요."
         case .confirmUnlink(let provider):
-            return "해제하면 \(provider.displayName)로 이 계정에 로그인할 수 없어요.\n본인 확인을 위해 \(provider.displayName) 로그인을 한 번 더 진행합니다."
+            return "해제하면 \(provider.displayName)로 이 계정에 로그인할 수 없어요.\n본인 확인 방법을 선택해 주세요."
         case .unlinked(let provider):
             return "이제 \(provider.displayName)로는 로그인할 수 없어요."
-        case .linkFailure(let message), .unlinkFailure(let message):
+        case .linkFailure(let message), .unlinkFailure(let message), .reauthFailure(let message):
             return message
         }
     }

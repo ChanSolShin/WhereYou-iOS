@@ -10,6 +10,19 @@ import FirebaseAuth
 
 // 로그인 수단 관리 화면의 판단 로직 (연결 상태, 해제 가능 여부, 실패 안내 문구)
 // Auth providerID 목록만 받아 판단 (화면·네트워크와 분리해 단위 테스트)
+// 연결·해제 전 본인 확인에 쓸 수 있는 로그인 수단
+enum ReauthMethod: Hashable {
+    case password
+    case social(SocialAuthProvider)
+
+    var displayName: String {
+        switch self {
+        case .password: return "비밀번호"
+        case .social(let provider): return provider.displayName
+        }
+    }
+}
+
 enum LoginMethodPolicy {
     static let passwordProviderID = "password"
 
@@ -28,6 +41,31 @@ enum LoginMethodPolicy {
     static func canUnlink(_ provider: SocialAuthProvider, providerIDs: [String]) -> Bool {
         isLinked(provider, providerIDs: providerIDs)
             && loginProviderIDs(in: providerIDs).count > 1
+    }
+
+    // MARK: - 본인 확인 수단
+
+    // 현재 계정에 연결된 로그인 수단 (비밀번호 → 소셜 순)
+    static func reauthMethods(providerIDs: [String]) -> [ReauthMethod] {
+        let password: [ReauthMethod] = providerIDs.contains(passwordProviderID) ? [.password] : []
+        let socials = SocialAuthProvider.allCases
+            .filter { isLinked($0, providerIDs: providerIDs) }
+            .map(ReauthMethod.social)
+        return password + socials
+    }
+
+    // 해제 전 본인 확인: 해제할 수단을 맨 앞에, 남아 있는 다른 수단도 허용
+    // (쓸 수 없게 된 소셜, 다른 사람이 연결해 둔 소셜도 계정 주인이 해제할 수 있도록)
+    static func unlinkReauthMethods(for provider: SocialAuthProvider, providerIDs: [String]) -> [ReauthMethod] {
+        guard isLinked(provider, providerIDs: providerIDs) else { return [] }
+        let target = ReauthMethod.social(provider)
+        return [target] + reauthMethods(providerIDs: providerIDs).filter { $0 != target }
+    }
+
+    // 해제할 수단으로 본인 확인한 경우에만 Apple 토큰 해지·Google 권한 해제 진행
+    // (다른 수단으로 확인하면 해지에 필요한 Apple 인증 코드, Google 로그인 정보가 없음)
+    static func releasesProviderAccess(unlinking provider: SocialAuthProvider, verifiedWith method: ReauthMethod) -> Bool {
+        method == .social(provider)
     }
 
     // 해제 불가 안내 표시 여부: 연결된 소셜 중 해제할 수 없는 수단이 있을 때만
@@ -75,7 +113,7 @@ enum LoginMethodPolicy {
         }
     }
 
-    // MARK: - 해제 실패 안내 (재인증, unlink 단계, nil이면 알림 없음)
+    // MARK: - 해제 실패 안내 (unlink 단계, nil이면 알림 없음)
 
     static func unlinkFailureMessage(for error: Error, provider: SocialAuthProvider) -> String? {
         let name = provider.displayName
@@ -87,12 +125,33 @@ enum LoginMethodPolicy {
             return "\(name) 연결 해제에 실패했어요. 잠시 후 다시 시도해 주세요."
         }
         switch code {
-        case .userMismatch:
-            return "현재 연결된 \(name) 계정과 다른 계정이에요.\n연결된 \(name) 계정으로 다시 시도해 주세요."
         case .noSuchProvider:
             return "이미 연결이 해제된 \(name) 계정이에요."
         default:
             return commonFailureMessage(for: code) ?? "\(name) 연결 해제에 실패했어요. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
+    // MARK: - 본인 확인 실패 안내 (재인증 단계, nil이면 알림 없음)
+
+    static func reauthFailureMessage(for error: Error, method: ReauthMethod) -> String? {
+        if let socialError = error as? SocialAuthError {
+            return socialError == .canceled ? nil : socialError.localizedDescription
+        }
+        let nsError = error as NSError
+        let fallback = "본인 확인에 실패했어요. 잠시 후 다시 시도해 주세요."
+        guard nsError.domain == AuthErrorDomain, let code = AuthErrorCode(rawValue: nsError.code) else {
+            return fallback
+        }
+        switch (code, method) {
+        case (.userMismatch, .social(let provider)):
+            return "현재 계정에 연결된 \(provider.displayName) 계정이 아니에요.\n연결된 \(provider.displayName) 계정으로 다시 시도해 주세요."
+        case (.wrongPassword, .password), (.invalidCredential, .password):
+            return "비밀번호가 일치하지 않아요. 다시 시도해 주세요."
+        case (.tooManyRequests, _):
+            return "시도 횟수가 너무 많아요. 잠시 후 다시 시도해 주세요."
+        default:
+            return commonFailureMessage(for: code) ?? fallback
         }
     }
 
