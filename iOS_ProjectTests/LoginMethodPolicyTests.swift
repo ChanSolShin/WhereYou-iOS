@@ -61,6 +61,26 @@ final class LoginMethodPolicyTests: XCTestCase {
         XCTAssertTrue(hint.contains("Google 계정을 연결"))
     }
 
+    func testExistingAccountWithoutProviderGetsLinkHint() {
+        let hint = LoginMethodPolicy.existingAccountLinkHint(for: .google, existingProviderIDs: ["phone", "password"])
+        XCTAssertEqual(hint, LoginMethodPolicy.linkHint(for: .google))
+    }
+
+    func testExistingAccountWithOtherSocialGetsLinkHint() {
+        let hint = LoginMethodPolicy.existingAccountLinkHint(for: .apple, existingProviderIDs: ["phone", "google.com"])
+        XCTAssertEqual(hint, LoginMethodPolicy.linkHint(for: .apple))
+    }
+
+    func testExistingAccountWithSameProviderGetsNoLinkHint() {
+        // 기존 계정에 이미 Google이 연결되어 있으면 다른 Google 계정은 연결할 수 없음
+        XCTAssertNil(LoginMethodPolicy.existingAccountLinkHint(for: .google, existingProviderIDs: ["phone", "password", "google.com"]))
+    }
+
+    func testLegacyAccountWithoutProvidersGetsLinkHint() {
+        // providers가 없는 기존 계정(이메일 가입)
+        XCTAssertNotNil(LoginMethodPolicy.existingAccountLinkHint(for: .apple, existingProviderIDs: []))
+    }
+
     // MARK: - 연결 실패 안내
 
     func testCanceledLinkShowsNoMessage() {

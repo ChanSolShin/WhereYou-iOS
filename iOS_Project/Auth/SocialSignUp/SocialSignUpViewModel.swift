@@ -287,8 +287,12 @@ final class SocialSignUpViewModel: ObservableObject {
                 return
             }
             var message = UserAuthInfo.loginGuideMessage(for: data)
-            if let provider = self.currentSocialProvider {
-                message += "\n\n" + LoginMethodPolicy.linkHint(for: provider)
+            if let provider = self.currentSocialProvider,
+               let hint = LoginMethodPolicy.existingAccountLinkHint(
+                   for: provider,
+                   existingProviderIDs: data["providers"] as? [String] ?? []
+               ) {
+                message += "\n\n" + hint
             }
             self.alert = .existingAccount(message)
         }

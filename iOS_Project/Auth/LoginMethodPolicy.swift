@@ -35,6 +35,13 @@ enum LoginMethodPolicy {
         "로그인한 뒤 설정 > 내 정보 수정 > 로그인 수단 관리에서 \(provider.displayName) 계정을 연결할 수 있어요."
     }
 
+    // 소셜 가입 중 찾은 기존 계정에 붙일 연결 방법 (nil이면 붙이지 않음)
+    // 한 계정에 같은 수단은 하나만 연결되므로 기존 계정에 이미 연결된 수단이면 안내하지 않음
+    // existingProviderIDs: 기존 계정 users 문서의 providers (없는 기존 계정은 이메일 가입이라 빈 배열)
+    static func existingAccountLinkHint(for provider: SocialAuthProvider, existingProviderIDs: [String]) -> String? {
+        isLinked(provider, providerIDs: existingProviderIDs) ? nil : linkHint(for: provider)
+    }
+
     // MARK: - 연결 실패 안내 (nil이면 알림 없음)
 
     static func linkFailureMessage(for error: Error, provider: SocialAuthProvider) -> String? {
