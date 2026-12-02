@@ -30,6 +30,11 @@ enum LoginMethodPolicy {
             && loginProviderIDs(in: providerIDs).count > 1
     }
 
+    // 기존 계정 안내 뒤에 붙이는 연결 방법 (소셜 가입 중 기존 번호 확인, 같은 이메일 계정 로그인 실패)
+    static func linkHint(for provider: SocialAuthProvider) -> String {
+        "로그인한 뒤 설정 > 로그인 수단 관리에서 \(provider.displayName) 계정을 연결할 수 있어요."
+    }
+
     // MARK: - 연결 실패 안내 (nil이면 알림 없음)
 
     static func linkFailureMessage(for error: Error, provider: SocialAuthProvider) -> String? {

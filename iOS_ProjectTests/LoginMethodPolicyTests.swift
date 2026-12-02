@@ -53,6 +53,14 @@ final class LoginMethodPolicyTests: XCTestCase {
         XCTAssertFalse(LoginMethodPolicy.isLinked(.google, providerIDs: ids))
     }
 
+    // MARK: - 기존 계정 연결 안내
+
+    func testLinkHintPointsToLoginMethodsScreenWithProviderName() {
+        let hint = LoginMethodPolicy.linkHint(for: .google)
+        XCTAssertTrue(hint.contains("설정 > 로그인 수단 관리"))
+        XCTAssertTrue(hint.contains("Google 계정을 연결"))
+    }
+
     // MARK: - 연결 실패 안내
 
     func testCanceledLinkShowsNoMessage() {

@@ -124,12 +124,12 @@ class LoginViewModel: ObservableObject {
                 self?.isLoggingIn = false
             } catch {
                 print("[Login] Social authentication failed (code: \((error as NSError).code))")
-                self?.failLogin(Self.messageForSocialAuthError(error))
+                self?.failLogin(Self.messageForSocialAuthError(error, provider: provider))
             }
         }
     }
 
-    private static func messageForSocialAuthError(_ error: Error) -> String {
+    private static func messageForSocialAuthError(_ error: Error, provider: SocialAuthProvider) -> String {
         if let socialError = error as? SocialAuthError {
             return socialError.localizedDescription
         }
@@ -137,7 +137,7 @@ class LoginViewModel: ObservableObject {
            let code = AuthErrorCode(rawValue: (error as NSError).code) {
             switch code {
             case .accountExistsWithDifferentCredential:
-                return "같은 이메일로 가입된 계정이 있습니다. 기존 로그인 방법으로 로그인해주세요."
+                return "같은 이메일로 가입된 계정이 있습니다. 기존 로그인 방법으로 로그인해주세요.\n\n" + LoginMethodPolicy.linkHint(for: provider)
             case .networkError:
                 return "네트워크 연결을 확인하고 다시 시도해주세요."
             case .userDisabled:

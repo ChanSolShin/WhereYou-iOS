@@ -286,8 +286,18 @@ final class SocialSignUpViewModel: ObservableObject {
                 self.alert = .phoneNumberInUse
                 return
             }
-            self.alert = .existingAccount(UserAuthInfo.loginGuideMessage(for: data))
+            var message = UserAuthInfo.loginGuideMessage(for: data)
+            if let provider = self.currentSocialProvider {
+                message += "\n\n" + LoginMethodPolicy.linkHint(for: provider)
+            }
+            self.alert = .existingAccount(message)
         }
+    }
+
+    // 가입 중인 임시 계정의 소셜 로그인 수단 (기존 계정 연결 안내용)
+    private var currentSocialProvider: SocialAuthProvider? {
+        let providerIDs = Auth.auth().currentUser?.providerData.map(\.providerID) ?? []
+        return SocialAuthProvider.allCases.first { providerIDs.contains($0.providerID) }
     }
 
     // MARK: - 이메일 (선택 입력, 입력 시 형식 + 중복 검사)
