@@ -61,6 +61,34 @@ struct ProfileView: View {
                         .padding(.top, 25)
                     }
 
+                    // 계정
+                    VStack(alignment: .leading, spacing: 20) {
+                        Text("계정")
+                            .font(.title3)
+                            .padding(.top, 10)
+                            .bold()
+                        NavigationLink(destination: LoginMethodsView()
+                            .onAppear { isTabBarHidden = true }
+                            .onDisappear { isTabBarHidden = false }) {
+                            HStack {
+                                Image(systemName: "key")
+                                    .font(.title2)
+                                Text("로그인 수단 관리")
+                                    .font(.body)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundColor(.gray)
+                            }
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .padding(.vertical, 8)
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                    .glassSurface(radius: 16)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 15)
+
                     // 서비스 정보
                     VStack(alignment: .leading, spacing: 20) {
                         Text("서비스 정보")

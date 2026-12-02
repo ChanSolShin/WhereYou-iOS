@@ -97,4 +97,16 @@ enum UserAuthInfo {
             }
         }
     }
+
+    // 로그인 수단 연결·해제 후 반영 (본인 문서를 읽어 서버 관리 수단 유지)
+    // 실패해도 다음 로그인·앱 실행 시 syncIfNeeded로 다시 맞춤
+    static func sync(user: FirebaseAuth.User) {
+        Firestore.firestore().collection("users").document(user.uid).getDocument { snapshot, error in
+            guard let data = snapshot?.data() else {
+                print("[Auth] Login provider sync read failed (code: \((error as NSError?)?.code ?? 0))")
+                return
+            }
+            syncIfNeeded(user: user, existing: data)
+        }
+    }
 }
