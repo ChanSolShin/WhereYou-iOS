@@ -9,6 +9,7 @@ import SwiftUI
 import FirebaseAuth
 
 enum LoginMethodsAlert: Identifiable {
+    case confirmLink(SocialAuthProvider)
     case linked(SocialAuthProvider)
     case confirmUnlink(SocialAuthProvider)
     case unlinked(SocialAuthProvider)
@@ -18,6 +19,7 @@ enum LoginMethodsAlert: Identifiable {
 
     var id: String {
         switch self {
+        case .confirmLink(let provider): return "confirmLink-\(provider.providerID)"
         case .linked(let provider): return "linked-\(provider.providerID)"
         case .confirmUnlink(let provider): return "confirmUnlink-\(provider.providerID)"
         case .unlinked(let provider): return "unlinked-\(provider.providerID)"
@@ -30,6 +32,7 @@ enum LoginMethodsAlert: Identifiable {
 
 // 본인 확인 후 진행할 작업 (비밀번호 입력창에서 확인 후 이어서 진행)
 enum LoginMethodAction: Equatable {
+    case link(SocialAuthProvider)
     case unlink(SocialAuthProvider)
 }
 
@@ -71,8 +74,23 @@ final class LoginMethodsViewModel: ObservableObject {
 
     // MARK: - 연결
 
-    func link(_ provider: SocialAuthProvider) {
-        guard !isProcessing else { return }
+    func requestLink(_ provider: SocialAuthProvider) {
+        guard !isProcessing, !isLinked(provider) else { return }
+        guard !linkReauthMethods(for: provider).isEmpty else {
+            alert = .linkFailure(Self.expiredSessionMessage)
+            return
+        }
+        alert = .confirmLink(provider)
+    }
+
+    // 연결 전 본인 확인 수단 (비밀번호 → 연결된 소셜)
+    func linkReauthMethods(for provider: SocialAuthProvider) -> [ReauthMethod] {
+        LoginMethodPolicy.linkReauthMethods(for: provider, providerIDs: providerIDs)
+    }
+
+    // 본인 확인 (비밀번호 또는 연결된 소셜) → 연결할 소셜 인증 → 연결
+    private func link(_ provider: SocialAuthProvider, reauth: Reauth) {
+        guard !isProcessing, !isLinked(provider) else { return }
         guard let user = Auth.auth().currentUser else {
             alert = .linkFailure(Self.expiredSessionMessage)
             return
@@ -81,6 +99,16 @@ final class LoginMethodsViewModel: ObservableObject {
         isProcessing = true
         Task {
             defer { isProcessing = false }
+            do {
+                _ = try await reauthenticate(user, with: reauth)
+            } catch {
+                handleReauthFailure(error, method: reauth.method)
+                return
+            }
+            if case .social = reauth {
+                // 확인용 로그인 창이 닫힌 뒤 연결할 소셜 로그인 창 표시
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
             do {
                 let updatedUser = try await SocialAuthManager.link(user, with: provider)
                 UserAuthInfo.sync(user: updatedUser)
@@ -107,6 +135,8 @@ final class LoginMethodsViewModel: ObservableObject {
     func unlinkReauthMethods(for provider: SocialAuthProvider) -> [ReauthMethod] {
         LoginMethodPolicy.unlinkReauthMethods(for: provider, providerIDs: providerIDs)
     }
+
+    // MARK: - 본인 확인 후 진행
 
     // 확인 알림에서 고른 수단으로 본인 확인 시작 (비밀번호는 입력창을 거쳐 verifyWithPassword로 진행)
     func verify(_ action: LoginMethodAction, with method: ReauthMethod) {
@@ -140,6 +170,8 @@ final class LoginMethodsViewModel: ObservableObject {
 
     private func perform(_ action: LoginMethodAction, reauth: Reauth) {
         switch action {
+        case .link(let provider):
+            link(provider, reauth: reauth)
         case .unlink(let provider):
             unlink(provider, reauth: reauth)
         }

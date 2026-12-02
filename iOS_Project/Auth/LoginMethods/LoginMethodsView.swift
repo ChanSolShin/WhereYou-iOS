@@ -89,6 +89,9 @@ struct LoginMethodsView: View {
     @ViewBuilder
     private func alertActions(for alert: LoginMethodsAlert) -> some View {
         switch alert {
+        case .confirmLink(let provider):
+            reauthButtons(for: .link(provider), methods: viewModel.linkReauthMethods(for: provider))
+            Button("취소", role: .cancel) {}
         case .confirmUnlink(let provider):
             reauthButtons(for: .unlink(provider), methods: viewModel.unlinkReauthMethods(for: provider))
             Button("취소", role: .cancel) {}
@@ -160,7 +163,7 @@ struct LoginMethodsView: View {
                 .accessibilityLabel("\(provider.displayName) 연결 해제")
             } else {
                 Button("연결") {
-                    viewModel.link(provider)
+                    viewModel.requestLink(provider)
                 }
                 .font(.footnote)
                 .glassSecondaryAction()
@@ -174,6 +177,7 @@ struct LoginMethodsView: View {
 private extension LoginMethodsAlert {
     var title: String {
         switch self {
+        case .confirmLink(let provider): return "\(provider.displayName) 계정을 연결할까요?"
         case .linked(let provider): return "\(provider.displayName) 연결 완료"
         case .confirmUnlink(let provider): return "\(provider.displayName) 로그인을 해제할까요?"
         case .unlinked(let provider): return "\(provider.displayName) 연결 해제 완료"
@@ -185,6 +189,8 @@ private extension LoginMethodsAlert {
 
     var message: String {
         switch self {
+        case .confirmLink:
+            return "연결하기 전에 지금 쓰는 로그인 수단으로 본인 확인을 진행합니다."
         case .linked(let provider):
             return "이제 \(provider.displayName)로도 로그인할 수 있어요."
         case .confirmUnlink(let provider):

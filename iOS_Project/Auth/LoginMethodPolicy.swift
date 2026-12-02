@@ -54,6 +54,13 @@ enum LoginMethodPolicy {
         return password + socials
     }
 
+    // 연결 전 본인 확인: 현재 계정에 연결된 수단으로 확인 (이미 연결된 수단은 연결 대상 아님)
+    // (로그인된 기기를 잠시 쥔 다른 사람이 자기 소셜 계정을 연결해 두지 못하도록)
+    static func linkReauthMethods(for provider: SocialAuthProvider, providerIDs: [String]) -> [ReauthMethod] {
+        guard !isLinked(provider, providerIDs: providerIDs) else { return [] }
+        return reauthMethods(providerIDs: providerIDs)
+    }
+
     // 해제 전 본인 확인: 해제할 수단을 맨 앞에, 남아 있는 다른 수단도 허용
     // (쓸 수 없게 된 소셜, 다른 사람이 연결해 둔 소셜도 계정 주인이 해제할 수 있도록)
     static func unlinkReauthMethods(for provider: SocialAuthProvider, providerIDs: [String]) -> [ReauthMethod] {

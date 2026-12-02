@@ -64,6 +64,15 @@ final class LoginMethodPolicyTests: XCTestCase {
         XCTAssertEqual(LoginMethodPolicy.reauthMethods(providerIDs: ["phone", "password"]), [.password])
     }
 
+    func testLinkReauthUsesCurrentMethods() {
+        XCTAssertEqual(LoginMethodPolicy.linkReauthMethods(for: .google, providerIDs: ["phone", "password"]), [.password])
+        XCTAssertEqual(LoginMethodPolicy.linkReauthMethods(for: .google, providerIDs: ["phone", "apple.com"]), [.social(.apple)])
+    }
+
+    func testLinkReauthIsEmptyForAlreadyLinkedProvider() {
+        XCTAssertTrue(LoginMethodPolicy.linkReauthMethods(for: .google, providerIDs: ["phone", "google.com"]).isEmpty)
+    }
+
     func testUnlinkReauthPutsTargetFirstAndAllowsOtherMethods() {
         let methods = LoginMethodPolicy.unlinkReauthMethods(for: .google, providerIDs: ["phone", "password", "apple.com", "google.com"])
         XCTAssertEqual(methods, [.social(.google), .password, .social(.apple)])
