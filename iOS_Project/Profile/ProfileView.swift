@@ -47,8 +47,7 @@ struct ProfileView: View {
                             }
                             Spacer()
                             NavigationLink(destination: EditProfileView(viewModel: viewModel)
-                                .onAppear { isTabBarHidden = true }
-                                .onDisappear { isTabBarHidden = false }, isActive: $viewModel.isEditing) {
+                                .onAppear { isTabBarHidden = true }, isActive: $viewModel.isEditing) {
                                 Text("내 정보 수정")
                                     .font(.footnote)
                             }
@@ -60,34 +59,6 @@ struct ProfileView: View {
                         .padding(.bottom, 15)
                         .padding(.top, 25)
                     }
-
-                    // 계정
-                    VStack(alignment: .leading, spacing: 20) {
-                        Text("계정")
-                            .font(.title3)
-                            .padding(.top, 10)
-                            .bold()
-                        NavigationLink(destination: LoginMethodsView()
-                            .onAppear { isTabBarHidden = true }
-                            .onDisappear { isTabBarHidden = false }) {
-                            HStack {
-                                Image(systemName: "key")
-                                    .font(.title2)
-                                Text("로그인 수단 관리")
-                                    .font(.body)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .foregroundColor(.gray)
-                            }
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        .padding(.vertical, 8)
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
-                    .glassSurface(radius: 16)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 15)
 
                     // 서비스 정보
                     VStack(alignment: .leading, spacing: 20) {
@@ -167,6 +138,12 @@ struct ProfileView: View {
             .navigationBarTitleDisplayMode(.large)
             .onAppear {
                 viewModel.fetchUserProfile()
+            }
+            // 내 정보 수정 위에 로그인 수단 관리가 열려도 탭 바를 숨긴 채 유지 (내 정보 수정을 닫을 때만 표시)
+            .onChange(of: viewModel.isEditing) { isEditing in
+                if !isEditing {
+                    isTabBarHidden = false
+                }
             }
             .alert(isPresented: $showLogoutAlert) {
                 Alert(

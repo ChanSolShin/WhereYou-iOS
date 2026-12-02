@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-// 설정 > 로그인 수단 관리
+// 설정 > 내 정보 수정 > 로그인 수단 관리
 // 이메일 로그인(연결된 계정만 표시), Apple/Google 연결 상태와 연결·해제 버튼
 struct LoginMethodsView: View {
     @StateObject private var viewModel = LoginMethodsViewModel()

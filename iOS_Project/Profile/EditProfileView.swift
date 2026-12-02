@@ -30,6 +30,7 @@ struct EditProfileView: View {
     @State private var isKeyboardVisible = false
     @State private var showDeleteButton = true // 탈퇴하기 버튼 표시 여부
     @State private var showBirthdayPicker = false
+    @State private var didLoadFields = false
 
     // 생년월일 표시 (변환할 수 없는 기존 값은 다시 선택 안내)
     private var birthdayDisplayText: String {
@@ -155,6 +156,27 @@ struct EditProfileView: View {
                             .keyboardType(.numberPad)
                             .focused($focusedField, equals: .phone)
                     }
+
+                    Group {
+                        Text("로그인 수단")
+                            .font(.title3)
+                        NavigationLink(destination: LoginMethodsView()) {
+                            HStack {
+                                Text("로그인 수단 관리")
+                                    .foregroundColor(.primary)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundColor(.gray)
+                            }
+                            .padding()
+                            .frame(maxWidth: .infinity)
+                            .glassSurface(radius: 10)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        Text("Apple, Google 계정을 연결하면 그 계정으로도 로그인할 수 있습니다.")
+                            .font(.caption)
+                            .foregroundColor(.gray)
+                    }
                     
                     Spacer(minLength: 50)
                 }
@@ -182,6 +204,9 @@ struct EditProfileView: View {
         }
         .background(GlassBackdrop())
         .onAppear {
+            // 로그인 수단 관리에서 돌아올 때 입력 중인 값 유지 (처음 열 때만 채움)
+            guard !didLoadFields else { return }
+            didLoadFields = true
             name = viewModel.profile?.name ?? ""
             email = viewModel.profile?.email ?? ""
             phoneNumber = viewModel.profile?.phoneNumber ?? ""

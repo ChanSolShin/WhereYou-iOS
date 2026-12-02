@@ -57,7 +57,7 @@ final class LoginMethodPolicyTests: XCTestCase {
 
     func testLinkHintPointsToLoginMethodsScreenWithProviderName() {
         let hint = LoginMethodPolicy.linkHint(for: .google)
-        XCTAssertTrue(hint.contains("설정 > 로그인 수단 관리"))
+        XCTAssertTrue(hint.contains("설정 > 내 정보 수정 > 로그인 수단 관리"))
         XCTAssertTrue(hint.contains("Google 계정을 연결"))
     }
 
