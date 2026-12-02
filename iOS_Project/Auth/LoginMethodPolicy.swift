@@ -62,9 +62,12 @@ enum LoginMethodPolicy {
             return "\(name) 연결에 실패했어요. 잠시 후 다시 시도해 주세요."
         }
         switch code {
-        case .credentialAlreadyInUse, .emailAlreadyInUse, .accountExistsWithDifferentCredential:
+        case .credentialAlreadyInUse:
             // 가입을 시도하다 남은 임시 계정도 정리 전까지 같은 오류 (정리 함수가 30분 후 삭제)
             return "이미 다른 계정에 연결된 \(name) 계정이에요.\n방금 이 \(name) 계정으로 가입을 시도했다면 30분쯤 뒤에 다시 시도해 주세요."
+        case .emailAlreadyInUse, .accountExistsWithDifferentCredential:
+            // 소셜 계정의 이메일로 가입된 다른 계정이 있음 (임시 계정 정리와 무관해 기다려도 해결되지 않음)
+            return "이 \(name) 계정과 같은 이메일로 가입된 다른 계정이 있어 연결할 수 없어요.\n다른 \(name) 계정으로 연결해 주세요."
         case .providerAlreadyLinked:
             return "이미 \(name) 계정이 연결되어 있어요."
         default:

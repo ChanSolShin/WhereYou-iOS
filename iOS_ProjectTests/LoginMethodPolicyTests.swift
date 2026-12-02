@@ -114,6 +114,16 @@ final class LoginMethodPolicyTests: XCTestCase {
         XCTAssertTrue(message.contains("30분"))
     }
 
+    func testEmailInUseExplainsOtherAccountWithoutRetry() throws {
+        for code in [AuthErrorCode.emailAlreadyInUse, .accountExistsWithDifferentCredential] {
+            let message = try XCTUnwrap(LoginMethodPolicy.linkFailureMessage(
+                for: authError(code), provider: .google
+            ))
+            XCTAssertTrue(message.contains("같은 이메일로 가입된 다른 계정"), "code: \(code.rawValue)")
+            XCTAssertFalse(message.contains("30분"), "code: \(code.rawValue)")
+        }
+    }
+
     func testRecentLoginRequiredAsksToLogInAgain() throws {
         let message = try XCTUnwrap(LoginMethodPolicy.linkFailureMessage(
             for: authError(.requiresRecentLogin), provider: .apple
