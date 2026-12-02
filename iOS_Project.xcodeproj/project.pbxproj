@@ -12,6 +12,7 @@
 		C12000000000000000000013 /* MeetingChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12000000000000000000003 /* MeetingChatView.swift */; };
 		C12000000000000000000014 /* ChatKeyboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12000000000000000000004 /* ChatKeyboardLayout.swift */; };
 		C12000000000000000000031 /* MeetingChatConcurrencyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12000000000000000000032 /* MeetingChatConcurrencyTests.swift */; };
+		C12000000000000000000041 /* LoginMethodPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C12000000000000000000042 /* LoginMethodPolicyTests.swift */; };
 		EA27C0A12D8FCB3A0053F213 /* AddFriendNumberModal.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA27C0A02D8FCB2D0053F213 /* AddFriendNumberModal.swift */; };
 		EA27C0A32D8FCD2A0053F213 /* AddFriendType.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA27C0A22D8FCD290053F213 /* AddFriendType.swift */; };
 		EA28F4F82CC83C64004827A3 /* MeetingModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA28F4F72CC83C5F004827A3 /* MeetingModel.swift */; };
@@ -122,6 +123,7 @@
 		C12000000000000000000003 /* MeetingChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingChatView.swift; sourceTree = "<group>"; };
 		C12000000000000000000004 /* ChatKeyboardLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatKeyboardLayout.swift; sourceTree = "<group>"; };
 		C12000000000000000000032 /* MeetingChatConcurrencyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingChatConcurrencyTests.swift; sourceTree = "<group>"; };
+		C12000000000000000000042 /* LoginMethodPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginMethodPolicyTests.swift; sourceTree = "<group>"; };
 		EA27C0A02D8FCB2D0053F213 /* AddFriendNumberModal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFriendNumberModal.swift; sourceTree = "<group>"; };
 		EA27C0A22D8FCD290053F213 /* AddFriendType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFriendType.swift; sourceTree = "<group>"; };
 		EA28F4F72CC83C5F004827A3 /* MeetingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingModel.swift; sourceTree = "<group>"; };
@@ -397,6 +399,7 @@
 			children = (
 				EA86C1362CC2F15A00989E43 /* iOS_ProjectTests.swift */,
 				C12000000000000000000032 /* MeetingChatConcurrencyTests.swift */,
+				C12000000000000000000042 /* LoginMethodPolicyTests.swift */,
 			);
 			path = iOS_ProjectTests;
 			sourceTree = "<group>";
@@ -745,6 +748,7 @@
 			files = (
 				EA86C1382CC2F15A00989E43 /* iOS_ProjectTests.swift in Sources */,
 				C12000000000000000000031 /* MeetingChatConcurrencyTests.swift in Sources */,
+				C12000000000000000000041 /* LoginMethodPolicyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

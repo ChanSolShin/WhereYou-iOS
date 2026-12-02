@@ -7,8 +7,7 @@
 
 import FirebaseAuth
 
-// 소셜 인증 결과로 Firebase 로그인 처리
-// 추후 마이페이지 계정 연결(link), 탈퇴 재인증(reauthenticate)도 같은 인증 결과 재사용
+// 소셜 인증 결과로 Firebase 로그인, 현재 계정 연결(link)·해제(unlink), 재인증(reauthenticate) 처리
 enum SocialAuthManager {
     struct SignInResult {
         let user: FirebaseAuth.User
@@ -48,7 +47,24 @@ enum SocialAuthManager {
         )
     }
 
-    // 소셜 인증 → 현재 계정 재인증 (탈퇴 전 본인 확인)
+    // 소셜 인증 → 현재 계정에 연결 (로그인 수단 관리)
+    // 다른 계정에 이미 연결된 소셜 계정이면 Firebase가 credentialAlreadyInUse 오류 반환
+    @MainActor
+    static func link(_ user: FirebaseAuth.User, with provider: SocialAuthProvider) async throws -> FirebaseAuth.User {
+        let social = try await service(for: provider).authorize()
+        switch social.credential {
+        case .firebase(let credential):
+            return try await user.link(with: credential).user
+        }
+    }
+
+    // 현재 계정에서 소셜 로그인 해제 (재인증, 토큰 해지는 호출한 쪽에서 먼저 처리)
+    @MainActor
+    static func unlink(_ user: FirebaseAuth.User, from provider: SocialAuthProvider) async throws -> FirebaseAuth.User {
+        try await user.unlink(fromProvider: provider.providerID)
+    }
+
+    // 소셜 인증 → 현재 계정 재인증 (탈퇴, 로그인 수단 해제 전 본인 확인)
     // 다른 소셜 계정으로 인증하면 Firebase가 userMismatch 오류 반환
     @MainActor
     static func reauthenticate(_ user: FirebaseAuth.User, with provider: SocialAuthProvider) async throws -> SocialAuthResult {

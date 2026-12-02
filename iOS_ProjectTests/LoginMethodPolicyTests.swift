@@ -1,0 +1,93 @@
+//
+//  LoginMethodPolicyTests.swift
+//  iOS_ProjectTests
+//
+//  Created by 최용훈 on 02/12/26.
+//
+
+import XCTest
+import FirebaseAuth
+@testable import iOS_Project
+
+final class LoginMethodPolicyTests: XCTestCase {
+
+    // MARK: - 로그인 수단
+
+    func testPhoneIsNotCountedAsLoginMethod() {
+        let ids = LoginMethodPolicy.loginProviderIDs(in: ["phone", "password", "google.com"])
+        XCTAssertEqual(ids, ["password", "google.com"])
+    }
+
+    func testUnknownProviderIsNotCountedAsLoginMethod() {
+        let ids = LoginMethodPolicy.loginProviderIDs(in: ["phone", "apple.com", "github.com"])
+        XCTAssertEqual(ids, ["apple.com"])
+    }
+
+    // MARK: - 해제 가능 여부
+
+    func testEmailAccountCanUnlinkLinkedSocial() {
+        let ids = ["phone", "password", "google.com"]
+        XCTAssertTrue(LoginMethodPolicy.canUnlink(.google, providerIDs: ids))
+    }
+
+    func testSocialOnlyAccountCannotUnlinkLastLoginMethod() {
+        // phone은 로그인 수단이 아니므로 Google이 유일한 로그인 수단
+        let ids = ["phone", "google.com"]
+        XCTAssertFalse(LoginMethodPolicy.canUnlink(.google, providerIDs: ids))
+    }
+
+    func testSocialOnlyAccountCanUnlinkOneOfTwoSocials() {
+        let ids = ["phone", "google.com", "apple.com"]
+        XCTAssertTrue(LoginMethodPolicy.canUnlink(.apple, providerIDs: ids))
+        XCTAssertTrue(LoginMethodPolicy.canUnlink(.google, providerIDs: ids))
+    }
+
+    func testCannotUnlinkProviderThatIsNotLinked() {
+        let ids = ["phone", "password", "google.com"]
+        XCTAssertFalse(LoginMethodPolicy.canUnlink(.apple, providerIDs: ids))
+    }
+
+    func testIsLinked() {
+        let ids = ["phone", "password", "apple.com"]
+        XCTAssertTrue(LoginMethodPolicy.isLinked(.apple, providerIDs: ids))
+        XCTAssertFalse(LoginMethodPolicy.isLinked(.google, providerIDs: ids))
+    }
+
+    // MARK: - 연결 실패 안내
+
+    func testCanceledLinkShowsNoMessage() {
+        XCTAssertNil(LoginMethodPolicy.linkFailureMessage(for: SocialAuthError.canceled, provider: .google))
+    }
+
+    func testCredentialInUseExplainsOtherAccountAndRetry() throws {
+        let message = try XCTUnwrap(LoginMethodPolicy.linkFailureMessage(
+            for: authError(.credentialAlreadyInUse), provider: .google
+        ))
+        XCTAssertTrue(message.contains("이미 다른 계정에 연결된 Google 계정"))
+        XCTAssertTrue(message.contains("30분"))
+    }
+
+    func testRecentLoginRequiredAsksToLogInAgain() throws {
+        let message = try XCTUnwrap(LoginMethodPolicy.linkFailureMessage(
+            for: authError(.requiresRecentLogin), provider: .apple
+        ))
+        XCTAssertTrue(message.contains("다시 로그인"))
+    }
+
+    func testNetworkErrorAsksToCheckConnection() throws {
+        let message = try XCTUnwrap(LoginMethodPolicy.linkFailureMessage(
+            for: authError(.networkError), provider: .apple
+        ))
+        XCTAssertTrue(message.contains("네트워크"))
+    }
+
+    func testUnknownErrorShowsGenericProviderMessage() throws {
+        let error = NSError(domain: "SomeDomain", code: 1)
+        let message = try XCTUnwrap(LoginMethodPolicy.linkFailureMessage(for: error, provider: .apple))
+        XCTAssertEqual(message, "Apple 연결에 실패했어요. 잠시 후 다시 시도해 주세요.")
+    }
+
+    private func authError(_ code: AuthErrorCode) -> NSError {
+        NSError(domain: AuthErrorDomain, code: code.rawValue)
+    }
+}

@@ -1,0 +1,68 @@
+//
+//  LoginMethodPolicy.swift
+//  iOS_Project
+//
+//  Created by 최용훈 on 02/12/26.
+//
+
+import Foundation
+import FirebaseAuth
+
+// 로그인 수단 관리 화면의 판단 로직 (연결 상태, 해제 가능 여부, 실패 안내 문구)
+// Auth providerID 목록만 받아 판단 (화면·네트워크와 분리해 단위 테스트)
+enum LoginMethodPolicy {
+    static let passwordProviderID = "password"
+
+    // 앱에서 로그인할 수 있는 수단 (phone은 로그인 화면이 없어 제외)
+    // TODO: 카카오/네이버 - SocialAuthProvider case 추가 시 자동 포함
+    static func loginProviderIDs(in providerIDs: [String]) -> Set<String> {
+        let loginIDs = Set([passwordProviderID] + SocialAuthProvider.allCases.map(\.providerID))
+        return Set(providerIDs).intersection(loginIDs)
+    }
+
+    static func isLinked(_ provider: SocialAuthProvider, providerIDs: [String]) -> Bool {
+        providerIDs.contains(provider.providerID)
+    }
+
+    // 해제 후에도 로그인 수단이 1개 이상 남아야 해제 가능
+    static func canUnlink(_ provider: SocialAuthProvider, providerIDs: [String]) -> Bool {
+        isLinked(provider, providerIDs: providerIDs)
+            && loginProviderIDs(in: providerIDs).count > 1
+    }
+
+    // MARK: - 연결 실패 안내 (nil이면 알림 없음)
+
+    static func linkFailureMessage(for error: Error, provider: SocialAuthProvider) -> String? {
+        let name = provider.displayName
+        if let socialError = error as? SocialAuthError {
+            return socialError == .canceled ? nil : socialError.localizedDescription
+        }
+        let nsError = error as NSError
+        guard nsError.domain == AuthErrorDomain, let code = AuthErrorCode(rawValue: nsError.code) else {
+            return "\(name) 연결에 실패했어요. 잠시 후 다시 시도해 주세요."
+        }
+        switch code {
+        case .credentialAlreadyInUse, .emailAlreadyInUse, .accountExistsWithDifferentCredential:
+            // 가입을 시도하다 남은 임시 계정도 정리 전까지 같은 오류 (정리 함수가 30분 후 삭제)
+            return "이미 다른 계정에 연결된 \(name) 계정이에요.\n방금 이 \(name) 계정으로 가입을 시도했다면 30분쯤 뒤에 다시 시도해 주세요."
+        case .providerAlreadyLinked:
+            return "이미 \(name) 계정이 연결되어 있어요."
+        default:
+            return commonFailureMessage(for: code) ?? "\(name) 연결에 실패했어요. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
+    // 연결·해제 공통 (로그인 만료, 네트워크)
+    static func commonFailureMessage(for code: AuthErrorCode) -> String? {
+        switch code {
+        case .requiresRecentLogin, .userTokenExpired, .invalidUserToken, .userNotFound:
+            return "로그인 정보가 만료되었어요. 다시 로그인한 뒤 시도해 주세요."
+        case .networkError:
+            return "네트워크 연결을 확인하고 다시 시도해 주세요."
+        case .userDisabled:
+            return "사용할 수 없는 계정입니다. 고객센터에 문의해 주세요."
+        default:
+            return nil
+        }
+    }
+}
