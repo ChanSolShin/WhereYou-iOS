@@ -8,7 +8,7 @@
 import SwiftUI
 
 // 설정 > 로그인 수단 관리
-// 이메일 로그인(연결된 계정만 표시), Apple/Google 연결 상태와 연결 버튼
+// 이메일 로그인(연결된 계정만 표시), Apple/Google 연결 상태와 연결·해제 버튼
 struct LoginMethodsView: View {
     @StateObject private var viewModel = LoginMethodsViewModel()
 
@@ -34,6 +34,13 @@ struct LoginMethodsView: View {
                 }
                 .padding(.horizontal)
                 .glassSurface(radius: 16)
+
+                if viewModel.hasSingleLoginMethod {
+                    Text("로그인 수단이 하나뿐이면 해제할 수 없어요. 다른 수단을 먼저 연결해 주세요.")
+                        .font(.footnote)
+                        .foregroundColor(.gray)
+                        .padding(.horizontal, 4)
+                }
             }
             .padding()
         }
@@ -59,10 +66,27 @@ struct LoginMethodsView: View {
                 set: { if !$0 { viewModel.alert = nil } }
             ),
             presenting: viewModel.alert
-        ) { _ in
-            Button("확인", role: .cancel) {}
+        ) { alert in
+            alertActions(for: alert)
         } message: { alert in
             Text(alert.message)
+        }
+    }
+
+    @ViewBuilder
+    private func alertActions(for alert: LoginMethodsAlert) -> some View {
+        switch alert {
+        case .confirmUnlink(let provider):
+            Button("취소", role: .cancel) {}
+            Button("해제", role: .destructive) {
+                // 확인 알림이 닫힌 뒤 로그인 창 표시 (닫히는 중인 알림 위에는 Google 로그인 화면을 띄울 수 없음)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    viewModel.unlink(provider)
+                }
+            }
+        case .linked, .unlinked, .linkFailure, .unlinkFailure:
+            Button("확인", role: .cancel) {}
         }
     }
 
@@ -105,7 +129,15 @@ struct LoginMethodsView: View {
             }
             .accessibilityElement(children: .combine)
             Spacer()
-            if !isLinked {
+            if isLinked {
+                Button("해제") {
+                    viewModel.requestUnlink(provider)
+                }
+                .font(.footnote)
+                .glassSecondaryAction()
+                .disabled(!viewModel.canUnlink(provider))
+                .accessibilityLabel("\(provider.displayName) 연결 해제")
+            } else {
                 Button("연결") {
                     viewModel.link(provider)
                 }
@@ -122,14 +154,23 @@ private extension LoginMethodsAlert {
     var title: String {
         switch self {
         case .linked(let provider): return "\(provider.displayName) 연결 완료"
-        case .failure: return "연결 실패"
+        case .confirmUnlink(let provider): return "\(provider.displayName) 로그인을 해제할까요?"
+        case .unlinked(let provider): return "\(provider.displayName) 연결 해제 완료"
+        case .linkFailure: return "연결 실패"
+        case .unlinkFailure: return "연결 해제 실패"
         }
     }
 
     var message: String {
         switch self {
-        case .linked(let provider): return "이제 \(provider.displayName)로도 로그인할 수 있어요."
-        case .failure(let message): return message
+        case .linked(let provider):
+            return "이제 \(provider.displayName)로도 로그인할 수 있어요."
+        case .confirmUnlink(let provider):
+            return "해제하면 \(provider.displayName)로 이 계정에 로그인할 수 없어요.\n본인 확인을 위해 \(provider.displayName) 로그인을 한 번 더 진행합니다."
+        case .unlinked(let provider):
+            return "이제 \(provider.displayName)로는 로그인할 수 없어요."
+        case .linkFailure(let message), .unlinkFailure(let message):
+            return message
         }
     }
 }

@@ -52,6 +52,27 @@ enum LoginMethodPolicy {
         }
     }
 
+    // MARK: - 해제 실패 안내 (재인증, unlink 단계, nil이면 알림 없음)
+
+    static func unlinkFailureMessage(for error: Error, provider: SocialAuthProvider) -> String? {
+        let name = provider.displayName
+        if let socialError = error as? SocialAuthError {
+            return socialError == .canceled ? nil : socialError.localizedDescription
+        }
+        let nsError = error as NSError
+        guard nsError.domain == AuthErrorDomain, let code = AuthErrorCode(rawValue: nsError.code) else {
+            return "\(name) 연결 해제에 실패했어요. 잠시 후 다시 시도해 주세요."
+        }
+        switch code {
+        case .userMismatch:
+            return "현재 연결된 \(name) 계정과 다른 계정이에요.\n연결된 \(name) 계정으로 다시 시도해 주세요."
+        case .noSuchProvider:
+            return "이미 연결이 해제된 \(name) 계정이에요."
+        default:
+            return commonFailureMessage(for: code) ?? "\(name) 연결 해제에 실패했어요. 잠시 후 다시 시도해 주세요."
+        }
+    }
+
     // 연결·해제 공통 (로그인 만료, 네트워크)
     static func commonFailureMessage(for code: AuthErrorCode) -> String? {
         switch code {

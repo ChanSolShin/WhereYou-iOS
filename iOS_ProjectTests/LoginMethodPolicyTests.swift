@@ -87,6 +87,33 @@ final class LoginMethodPolicyTests: XCTestCase {
         XCTAssertEqual(message, "Apple 연결에 실패했어요. 잠시 후 다시 시도해 주세요.")
     }
 
+    // MARK: - 해제 실패 안내
+
+    func testCanceledUnlinkShowsNoMessage() {
+        XCTAssertNil(LoginMethodPolicy.unlinkFailureMessage(for: SocialAuthError.canceled, provider: .apple))
+    }
+
+    func testReauthWithAnotherSocialAccountExplainsMismatch() throws {
+        let message = try XCTUnwrap(LoginMethodPolicy.unlinkFailureMessage(
+            for: authError(.userMismatch), provider: .google
+        ))
+        XCTAssertTrue(message.contains("현재 연결된 Google 계정과 다른 계정"))
+    }
+
+    func testAlreadyUnlinkedProviderIsExplained() throws {
+        let message = try XCTUnwrap(LoginMethodPolicy.unlinkFailureMessage(
+            for: authError(.noSuchProvider), provider: .apple
+        ))
+        XCTAssertTrue(message.contains("이미 연결이 해제된 Apple 계정"))
+    }
+
+    func testUnlinkNetworkErrorUsesCommonMessage() throws {
+        let message = try XCTUnwrap(LoginMethodPolicy.unlinkFailureMessage(
+            for: authError(.networkError), provider: .google
+        ))
+        XCTAssertTrue(message.contains("네트워크"))
+    }
+
     private func authError(_ code: AuthErrorCode) -> NSError {
         NSError(domain: AuthErrorDomain, code: code.rawValue)
     }
