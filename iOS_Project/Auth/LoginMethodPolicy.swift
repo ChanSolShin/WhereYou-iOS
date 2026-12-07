@@ -8,8 +8,6 @@
 import Foundation
 import FirebaseAuth
 
-// 로그인 수단 관리 화면의 판단 로직 (연결 상태, 해제 가능 여부, 실패 안내 문구)
-// Auth providerID 목록만 받아 판단 (화면·네트워크와 분리해 단위 테스트)
 // 연결·해제 전 본인 확인에 쓸 수 있는 로그인 수단
 enum ReauthMethod: Hashable {
     case password
@@ -28,6 +26,8 @@ enum PasswordReauthError: Error {
     case empty
 }
 
+// 로그인 수단 관리 화면의 판단 로직 (연결 상태, 해제 가능 여부, 실패 안내 문구)
+// Auth providerID 목록만 받아 판단 (화면·네트워크와 분리해 단위 테스트)
 enum LoginMethodPolicy {
     static let passwordProviderID = "password"
 
