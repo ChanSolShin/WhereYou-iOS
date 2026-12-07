@@ -15,7 +15,8 @@ enum LoginMethodsAlert: Identifiable {
     case unlinked(SocialAuthProvider)
     case linkFailure(String)
     case unlinkFailure(String)
-    case reauthFailure(String)
+    // retry: 확인 버튼을 누르면 비밀번호 입력창을 다시 띄울 작업 (nil이면 다시 띄우지 않음)
+    case reauthFailure(String, retry: LoginMethodAction?)
 
     var id: String {
         switch self {
@@ -102,7 +103,7 @@ final class LoginMethodsViewModel: ObservableObject {
             do {
                 _ = try await reauthenticate(user, with: reauth)
             } catch {
-                handleReauthFailure(error, method: reauth.method)
+                handleReauthFailure(error, method: reauth.method, action: .link(provider))
                 return
             }
             if case .social = reauth {
@@ -150,10 +151,20 @@ final class LoginMethodsViewModel: ObservableObject {
 
     func verifyWithPassword(_ action: LoginMethodAction, password: String) {
         guard !password.isEmpty else {
-            alert = .reauthFailure("비밀번호를 입력해 주세요.")
+            handleReauthFailure(PasswordReauthError.empty, method: .password, action: action)
             return
         }
         perform(action, reauth: .password(password))
+    }
+
+    // 본인 확인 실패 알림이 닫힌 뒤 같은 작업으로 비밀번호 입력창 다시 표시
+    func retryPasswordPrompt(_ action: LoginMethodAction) {
+        Task {
+            // 닫히는 중인 알림 위에 입력창이 겹치지 않도록 알림이 닫힌 뒤 표시
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard alert == nil, !isProcessing else { return }
+            passwordPrompt = action
+        }
     }
 
     private enum Reauth {
@@ -195,7 +206,7 @@ final class LoginMethodsViewModel: ObservableObject {
             do {
                 social = try await reauthenticate(user, with: reauth)
             } catch {
-                handleReauthFailure(error, method: reauth.method)
+                handleReauthFailure(error, method: reauth.method, action: .unlink(provider))
                 return
             }
             do {
@@ -237,11 +248,11 @@ final class LoginMethodsViewModel: ObservableObject {
         }
     }
 
-    private func handleReauthFailure(_ error: Error, method: ReauthMethod) {
+    private func handleReauthFailure(_ error: Error, method: ReauthMethod, action: LoginMethodAction) {
         print("[LoginMethods] Reauth failed (code: \((error as NSError).code))")
-        if let message = LoginMethodPolicy.reauthFailureMessage(for: error, method: method) {
-            alert = .reauthFailure(message)
-        }
+        guard let message = LoginMethodPolicy.reauthFailureMessage(for: error, method: method) else { return }
+        let retry = LoginMethodPolicy.retriesPasswordPrompt(after: error, method: method) ? action : nil
+        alert = .reauthFailure(message, retry: retry)
     }
 
     private func releaseProviderAccess(_ provider: SocialAuthProvider, social: SocialAuthResult) async {

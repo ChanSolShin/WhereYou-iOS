@@ -95,7 +95,14 @@ struct LoginMethodsView: View {
         case .confirmUnlink(let provider):
             reauthButtons(for: .unlink(provider), methods: viewModel.unlinkReauthMethods(for: provider))
             Button("취소", role: .cancel) {}
-        case .linked, .unlinked, .linkFailure, .unlinkFailure, .reauthFailure:
+        case .reauthFailure(_, let retry):
+            Button("확인", role: .cancel) {
+                // 비밀번호 불일치·빈 입력이면 같은 작업으로 입력창 다시 표시 (입력창의 취소로 종료)
+                if let retry {
+                    viewModel.retryPasswordPrompt(retry)
+                }
+            }
+        case .linked, .unlinked, .linkFailure, .unlinkFailure:
             Button("확인", role: .cancel) {}
         }
     }
@@ -197,7 +204,7 @@ private extension LoginMethodsAlert {
             return "해제하면 \(provider.displayName)로 이 계정에 로그인할 수 없어요.\n본인 확인 방법을 선택해 주세요."
         case .unlinked(let provider):
             return "이제 \(provider.displayName)로는 로그인할 수 없어요."
-        case .linkFailure(let message), .unlinkFailure(let message), .reauthFailure(let message):
+        case .linkFailure(let message), .unlinkFailure(let message), .reauthFailure(let message, _):
             return message
         }
     }

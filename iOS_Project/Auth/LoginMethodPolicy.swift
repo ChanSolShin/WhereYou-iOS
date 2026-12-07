@@ -23,6 +23,11 @@ enum ReauthMethod: Hashable {
     }
 }
 
+// 비밀번호 본인 확인을 Firebase에 보내기 전에 걸러낸 입력 오류
+enum PasswordReauthError: Error {
+    case empty
+}
+
 enum LoginMethodPolicy {
     static let passwordProviderID = "password"
 
@@ -142,6 +147,9 @@ enum LoginMethodPolicy {
     // MARK: - 본인 확인 실패 안내 (재인증 단계, nil이면 알림 없음)
 
     static func reauthFailureMessage(for error: Error, method: ReauthMethod) -> String? {
+        if error is PasswordReauthError {
+            return "비밀번호를 입력해 주세요."
+        }
         if let socialError = error as? SocialAuthError {
             return socialError == .canceled ? nil : socialError.localizedDescription
         }
@@ -160,6 +168,20 @@ enum LoginMethodPolicy {
         default:
             return commonFailureMessage(for: code) ?? fallback
         }
+    }
+
+    // 비밀번호 본인 확인 실패 후 입력창을 다시 띄울지 (빈 입력, 비밀번호 불일치만)
+    // 시도 횟수 초과, 네트워크 오류, 로그인 만료는 다시 입력해도 해결되지 않아 띄우지 않음
+    static func retriesPasswordPrompt(after error: Error, method: ReauthMethod) -> Bool {
+        guard method == .password else { return false }
+        if error is PasswordReauthError {
+            return true
+        }
+        let nsError = error as NSError
+        guard nsError.domain == AuthErrorDomain, let code = AuthErrorCode(rawValue: nsError.code) else {
+            return false
+        }
+        return code == .wrongPassword || code == .invalidCredential
     }
 
     // 연결·해제 공통 (로그인 만료, 네트워크)

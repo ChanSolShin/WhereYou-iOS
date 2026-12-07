@@ -108,6 +108,36 @@ final class LoginMethodPolicyTests: XCTestCase {
         }
     }
 
+    func testEmptyPasswordAsksForInput() {
+        XCTAssertEqual(
+            LoginMethodPolicy.reauthFailureMessage(for: PasswordReauthError.empty, method: .password),
+            "비밀번호를 입력해 주세요."
+        )
+    }
+
+    // MARK: - 비밀번호 입력창 다시 표시
+
+    func testPasswordPromptRetriesAfterWrongOrEmptyPassword() {
+        XCTAssertTrue(LoginMethodPolicy.retriesPasswordPrompt(after: PasswordReauthError.empty, method: .password))
+        XCTAssertTrue(LoginMethodPolicy.retriesPasswordPrompt(after: authError(.wrongPassword), method: .password))
+        XCTAssertTrue(LoginMethodPolicy.retriesPasswordPrompt(after: authError(.invalidCredential), method: .password))
+    }
+
+    func testPasswordPromptDoesNotRetryWhenReentryCannotHelp() {
+        for code in [AuthErrorCode.tooManyRequests, .networkError, .requiresRecentLogin, .userTokenExpired, .userNotFound] {
+            XCTAssertFalse(
+                LoginMethodPolicy.retriesPasswordPrompt(after: authError(code), method: .password),
+                "code: \(code.rawValue)"
+            )
+        }
+        XCTAssertFalse(LoginMethodPolicy.retriesPasswordPrompt(after: NSError(domain: "SomeDomain", code: 1), method: .password))
+    }
+
+    func testSocialReauthNeverRetriesPasswordPrompt() {
+        XCTAssertFalse(LoginMethodPolicy.retriesPasswordPrompt(after: authError(.invalidCredential), method: .social(.google)))
+        XCTAssertFalse(LoginMethodPolicy.retriesPasswordPrompt(after: authError(.userMismatch), method: .social(.apple)))
+    }
+
     func testUnknownReauthErrorShowsGenericMessage() throws {
         let message = try XCTUnwrap(LoginMethodPolicy.reauthFailureMessage(
             for: NSError(domain: "SomeDomain", code: 1), method: .password
