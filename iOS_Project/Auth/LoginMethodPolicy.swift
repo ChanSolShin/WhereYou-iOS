@@ -80,6 +80,13 @@ enum LoginMethodPolicy {
         method == .social(provider)
     }
 
+    // 해제 완료 알림에 덧붙일 안내 (nil이면 기본 문구만)
+    // Apple 토큰 해지를 건너뛰었거나(다른 수단으로 확인) 실패하면 Apple ID 설정 목록에 앱이 남아 직접 삭제 안내
+    static func unlinkCompletionNote(for provider: SocialAuthProvider, providerAccessReleased: Bool) -> String? {
+        guard provider == .apple, !providerAccessReleased else { return nil }
+        return "Apple ID 설정의 \"Apple로 로그인\" 목록에 앱이 남아 있으면 직접 삭제할 수 있어요."
+    }
+
     // 해제 불가 안내 표시 여부: 연결된 소셜 중 해제할 수 없는 수단이 있을 때만
     // (소셜을 연결하지 않은 이메일 계정은 해제할 대상이 없어 표시 안 함)
     static func showsUnlinkUnavailableNotice(providerIDs: [String]) -> Bool {

@@ -187,7 +187,7 @@ private extension LoginMethodsAlert {
         case .confirmLink(let provider): return "\(provider.displayName) 계정을 연결할까요?"
         case .linked(let provider): return "\(provider.displayName) 연결 완료"
         case .confirmUnlink(let provider): return "\(provider.displayName) 로그인을 해제할까요?"
-        case .unlinked(let provider): return "\(provider.displayName) 연결 해제 완료"
+        case .unlinked(let provider, _): return "\(provider.displayName) 연결 해제 완료"
         case .linkFailure: return "연결 실패"
         case .unlinkFailure: return "연결 해제 실패"
         case .reauthFailure: return "본인 확인 실패"
@@ -202,8 +202,9 @@ private extension LoginMethodsAlert {
             return "이제 \(provider.displayName)로도 로그인할 수 있어요."
         case .confirmUnlink(let provider):
             return "해제하면 \(provider.displayName)로 이 계정에 로그인할 수 없어요.\n본인 확인 방법을 선택해 주세요."
-        case .unlinked(let provider):
-            return "이제 \(provider.displayName)로는 로그인할 수 없어요."
+        case .unlinked(let provider, let note):
+            let message = "이제 \(provider.displayName)로는 로그인할 수 없어요."
+            return note.map { message + "\n" + $0 } ?? message
         case .linkFailure(let message), .unlinkFailure(let message), .reauthFailure(let message, _):
             return message
         }

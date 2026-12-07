@@ -12,7 +12,8 @@ enum LoginMethodsAlert: Identifiable {
     case confirmLink(SocialAuthProvider)
     case linked(SocialAuthProvider)
     case confirmUnlink(SocialAuthProvider)
-    case unlinked(SocialAuthProvider)
+    // note: 완료 문구 뒤에 덧붙일 안내 (Apple 토큰 해지를 하지 못한 경우)
+    case unlinked(SocialAuthProvider, note: String?)
     case linkFailure(String)
     case unlinkFailure(String)
     // retry: 확인 버튼을 누르면 비밀번호 입력창을 다시 띄울 작업 (nil이면 다시 띄우지 않음)
@@ -23,7 +24,7 @@ enum LoginMethodsAlert: Identifiable {
         case .confirmLink(let provider): return "confirmLink-\(provider.providerID)"
         case .linked(let provider): return "linked-\(provider.providerID)"
         case .confirmUnlink(let provider): return "confirmUnlink-\(provider.providerID)"
-        case .unlinked(let provider): return "unlinked-\(provider.providerID)"
+        case .unlinked(let provider, _): return "unlinked-\(provider.providerID)"
         case .linkFailure: return "linkFailure"
         case .unlinkFailure: return "unlinkFailure"
         case .reauthFailure: return "reauthFailure"
@@ -213,13 +214,15 @@ final class LoginMethodsViewModel: ObservableObject {
                 let updatedUser = try await SocialAuthManager.unlink(user, from: provider)
                 UserAuthInfo.sync(user: updatedUser)
                 refresh()
+                var accessReleased = false
                 if let social, LoginMethodPolicy.releasesProviderAccess(unlinking: provider, verifiedWith: reauth.method) {
-                    await releaseProviderAccess(provider, social: social)
+                    accessReleased = await releaseProviderAccess(provider, social: social)
                 } else if provider == .google {
                     // 다른 수단으로 확인한 경우 앱에 남은 Google 로그인 정보만 정리
                     GoogleAuthService.signOut()
                 }
-                alert = .unlinked(provider)
+                let note = LoginMethodPolicy.unlinkCompletionNote(for: provider, providerAccessReleased: accessReleased)
+                alert = .unlinked(provider, note: note)
             } catch {
                 print("[LoginMethods] Unlink failed (provider: \(provider.providerID), code: \((error as NSError).code))")
                 refresh()
@@ -255,12 +258,20 @@ final class LoginMethodsViewModel: ObservableObject {
         alert = .reauthFailure(message, retry: retry)
     }
 
-    private func releaseProviderAccess(_ provider: SocialAuthProvider, social: SocialAuthResult) async {
+    // Apple은 토큰 해지 성공 여부 반환, Google은 권한 해제 실패해도 안내가 없어 true
+    private func releaseProviderAccess(_ provider: SocialAuthProvider, social: SocialAuthResult) async -> Bool {
         switch provider {
         case .apple:
-            try? await AppleAuthService.revokeToken(authorizationCode: social.authorizationCode)
+            do {
+                try await AppleAuthService.revokeToken(authorizationCode: social.authorizationCode)
+                return true
+            } catch {
+                print("[LoginMethods] Apple token revoke failed (code: \((error as NSError).code))")
+                return false
+            }
         case .google:
             await GoogleAuthService.disconnect()
+            return true
         }
     }
 }

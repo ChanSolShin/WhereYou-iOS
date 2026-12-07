@@ -88,6 +88,22 @@ final class LoginMethodPolicyTests: XCTestCase {
         XCTAssertFalse(LoginMethodPolicy.releasesProviderAccess(unlinking: .apple, verifiedWith: .social(.google)))
     }
 
+    // MARK: - 해제 완료 안내
+
+    func testAppleUnlinkWithoutRevokeAddsSettingsNote() throws {
+        let note = try XCTUnwrap(LoginMethodPolicy.unlinkCompletionNote(for: .apple, providerAccessReleased: false))
+        XCTAssertTrue(note.contains("\"Apple로 로그인\" 목록"))
+    }
+
+    func testAppleUnlinkWithRevokeHasNoNote() {
+        XCTAssertNil(LoginMethodPolicy.unlinkCompletionNote(for: .apple, providerAccessReleased: true))
+    }
+
+    func testGoogleUnlinkHasNoNote() {
+        XCTAssertNil(LoginMethodPolicy.unlinkCompletionNote(for: .google, providerAccessReleased: false))
+        XCTAssertNil(LoginMethodPolicy.unlinkCompletionNote(for: .google, providerAccessReleased: true))
+    }
+
     // MARK: - 본인 확인 실패 안내
 
     func testCanceledReauthShowsNoMessage() {
