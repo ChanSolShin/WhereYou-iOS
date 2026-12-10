@@ -14,7 +14,7 @@ import FirebaseFirestore
 enum UserAuthInfo {
     // Firebase Auth가 관리하는 로그인 수단
     // 그 외 값(카카오/네이버 등 서버 관리 값)은 동기화 시 유지
-    private static let firebaseProviderIDs: Set<String> = ["password", "phone", "google.com", "apple.com"]
+    static let firebaseProviderIDs: Set<String> = ["password", "phone", "google.com", "apple.com"]
 
     // 현재 Auth 기준 providers, loginEmail 값
     static func fields(for user: FirebaseAuth.User, existing data: [String: Any]? = nil) -> [String: Any] {
@@ -95,6 +95,18 @@ enum UserAuthInfo {
             if let error = error {
                 print("[Auth] Login provider sync failed (code: \((error as NSError).code))")
             }
+        }
+    }
+
+    // 로그인 수단 연결·해제 후 반영 (본인 문서를 읽어 서버 관리 수단 유지)
+    // 실패해도 다음 로그인·앱 실행 시 syncIfNeeded로 다시 맞춤
+    static func sync(user: FirebaseAuth.User) {
+        Firestore.firestore().collection("users").document(user.uid).getDocument { snapshot, error in
+            guard let data = snapshot?.data() else {
+                print("[Auth] Login provider sync read failed (code: \((error as NSError?)?.code ?? 0))")
+                return
+            }
+            syncIfNeeded(user: user, existing: data)
         }
     }
 }

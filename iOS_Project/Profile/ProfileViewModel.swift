@@ -68,10 +68,12 @@ class ProfileViewModel: ObservableObject {
     }
 
     // 연결된 소셜 로그인 수단 (프로필 배지 표시용, 로그인 화면 버튼 순서)
-    // Auth 연결 정보 + users 문서 providers (추후 카카오/네이버 등 서버 관리 수단)
+    // Firebase Auth 관리 수단(Apple/Google)은 Auth 기준, users 문서 providers는 서버 관리 수단(추후 카카오/네이버)만 사용
+    // 로그인 수단 해제 직후 users 문서 반영 전에도 해제된 수단이 표시되지 않도록 분리
     var linkedSocialProviders: [SocialAuthProvider] {
         let authProviders = Auth.auth().currentUser?.providerData.map(\.providerID) ?? []
-        let providerIDs = Set(authProviders + storedProviders)
+        let serverProviders = storedProviders.filter { !UserAuthInfo.firebaseProviderIDs.contains($0) }
+        let providerIDs = Set(authProviders + serverProviders)
         return SocialAuthProvider.allCases.filter { providerIDs.contains($0.providerID) }
     }
     

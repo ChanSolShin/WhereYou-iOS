@@ -47,8 +47,7 @@ struct ProfileView: View {
                             }
                             Spacer()
                             NavigationLink(destination: EditProfileView(viewModel: viewModel)
-                                .onAppear { isTabBarHidden = true }
-                                .onDisappear { isTabBarHidden = false }, isActive: $viewModel.isEditing) {
+                                .onAppear { isTabBarHidden = true }, isActive: $viewModel.isEditing) {
                                 Text("내 정보 수정")
                                     .font(.footnote)
                             }
@@ -139,6 +138,12 @@ struct ProfileView: View {
             .navigationBarTitleDisplayMode(.large)
             .onAppear {
                 viewModel.fetchUserProfile()
+            }
+            // 내 정보 수정 위에 로그인 수단 관리가 열려도 탭 바를 숨긴 채 유지 (내 정보 수정을 닫을 때만 표시)
+            .onChange(of: viewModel.isEditing) { isEditing in
+                if !isEditing {
+                    isTabBarHidden = false
+                }
             }
             .alert(isPresented: $showLogoutAlert) {
                 Alert(
